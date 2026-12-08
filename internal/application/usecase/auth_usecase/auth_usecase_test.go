@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	authuc "solvi/internal/application/usecase/auth_usecase"
+	"solvi/internal/domain/entity"
 	ldap_entity "solvi/internal/domain/entity/ldap"
 	extmock "solvi/internal/domain/interface/external/mock"
 	repomock "solvi/internal/domain/interface/repository/mock"
-	"solvi/internal/domain/entity"
 	"solvi/internal/shared/crypto"
 
 	"github.com/google/uuid"

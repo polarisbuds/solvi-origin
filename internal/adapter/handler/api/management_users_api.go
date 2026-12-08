@@ -26,8 +26,9 @@ func (h *Handler) UpdateUser(c *echo.Context) error {
 	ctx := requestCtx(c)
 	claims := authctx.Claims(c)
 	var req struct {
-		IsSupporter *bool `json:"isSupporter"`
-		IsAdmin     *bool `json:"isAdmin"`
+		IsSupporter *bool   `json:"isSupporter"`
+		IsAdmin     *bool   `json:"isAdmin"`
+		LineID      *string `json:"lineID"`
 	}
 	if err := c.Bind(&req); err != nil {
 		logHandlerWarn(ctx, op, "リクエスト不正", http.StatusBadRequest, handlerAttrs(c)...)
@@ -35,8 +36,9 @@ func (h *Handler) UpdateUser(c *echo.Context) error {
 	}
 	targetUUID := c.Param("uuid")
 	if err := h.deps.Management.UpdateUser(ctx, targetUUID, claims.UUID, mnguc.UserUpdateInput{
-		IsSupporter: req.IsSupporter,
-		IsAdmin:     req.IsAdmin,
+		IsSupporter:      req.IsSupporter,
+		IsAdmin:          req.IsAdmin,
+		LineWorksLoginID: req.LineID,
 	}); err != nil {
 		logHandlerDebug(ctx, op, "ユーザ更新失敗", http.StatusBadRequest, append(handlerAttrs(c), slog.String("target_uuid", targetUUID))...)
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})

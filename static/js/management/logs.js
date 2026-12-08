@@ -1,3 +1,5 @@
+import { modalOpenClass } from '../display.js';
+
 document.addEventListener('alpine:init', () => {
   Alpine.data('solviManagementLogs', () => ({
     dates: [],
@@ -146,6 +148,54 @@ document.addEventListener('alpine:init', () => {
       } catch {
         return '処理に失敗しました';
       }
+    },
+
+    modalClass() {
+      return modalOpenClass(this.showModal);
+    },
+
+    isLogBusy() {
+      return this.issuing || this.saving;
+    },
+
+    isIssuingAll() {
+      return this.issuing && this.issueMode === 'all';
+    },
+
+    downloadAllLabel() {
+      return this.isIssuingAll() ? '準備中...' : 'ダウンロード';
+    },
+
+    isDateSelectLocked() {
+      return !this.hasDates || this.isLogBusy();
+    },
+
+    isDownloadByDateDisabled() {
+      return !this.hasDates || !this.selectedDate || this.isLogBusy();
+    },
+
+    isIssuingDate() {
+      return this.issuing && this.issueMode === 'date';
+    },
+
+    downloadByDateLabel() {
+      return this.isIssuingDate() ? '準備中...' : 'この日付を保存';
+    },
+
+    isPreparingPhase() {
+      return this.modalPhase === 'preparing';
+    },
+
+    isReadyPhase() {
+      return this.modalPhase === 'ready';
+    },
+
+    isSaveZipLocked() {
+      return this.saving || !this.downloadKey;
+    },
+
+    saveZipLabel() {
+      return this.saving ? '保存中...' : '保存';
     },
   }));
 });

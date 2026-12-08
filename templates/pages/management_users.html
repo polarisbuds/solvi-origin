@@ -25,6 +25,8 @@
                                 <th>部署</th>
                                 <th>サポーター</th>
                                 <th>管理者</th>
+                                <th>LINE ID</th>
+                                <th>最終ログイン</th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -40,9 +42,21 @@
                                     </td>
                                     <td>
                                         <input type="checkbox" class="toggle toggle-sm toggle-warning"
-                                            :checked="u.isAdmin" :disabled="isSelf(u) && u.isAdmin"
+                                            :checked="u.isAdmin" :disabled="isSelfAdmin(u)"
                                             @change="onAdminChange(u, $event)">
                                     </td>
+                                    <td>
+                                        <div class="relative flex items-center mt-2">
+                                            <input type="text" placeholder="LINEID"
+                                                class="input input-sm input-bordered w-full text-sm shadow-inner"
+                                                x-model="u.lineID" :disabled="!isLineIDEditing(u)" />
+                                            <button type="button" @click="onLineIDAction(u)"
+                                                class="absolute right-2 bg-transparent flex items-center justify-center hover:text-base-content/50 text-base-content/80">
+                                                <i :data-lucide="lineIDIcon(u)" class="w-5 h-5 ml-2 shrink-0"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                    <td x-text="u.lastLoggedInAt"></td>
                                     <td>
                                         <button type="button" class="btn btn-ghost btn-sm text-error"
                                             :disabled="isSelf(u)" @click="openDeleteConfirm(u)">削除</button>
@@ -82,8 +96,8 @@
         </div>
     </div>
 
-    <div class="modal backdrop-blur-sm" :class="{'modal-open': showAdminConfirm}">
-        <div class="modal-box bg-white rounded-2xl shadow-2xl max-w-lg">
+    <div class="modal backdrop-blur-sm" :class="adminModalClass()">
+        <div class="modal-box rounded-2xl shadow-2xl max-w-lg">
             <h3 class="mb-3 text-lg font-bold tracking-tight">管理者権限を付与しますか？</h3>
             <p class="text-sm leading-relaxed text-base-content/70">
                 管理者はユーザ管理、ログのダウンロード、質問の削除など、運用に関わる操作ができます。
@@ -91,9 +105,8 @@
             </p>
             <p class="mt-3 text-sm" x-show="pendingAdminUser">
                 対象：
-                <span class="font-medium" x-text="pendingAdminUser?.name"></span>
-                <span class="text-base-content/60"
-                    x-text="pendingAdminUser ? '（' + pendingAdminUser.email + '）' : ''"></span>
+                <span class="font-medium" x-text="pendingAdminUserName()"></span>
+                <span class="text-base-content/60" x-text="pendingAdminUserEmailSuffix()"></span>
             </p>
             <label class="form-control mt-5">
                 <span class="label-text text-sm">確認のため「<span x-text="adminConfirmPhrase"></span>」と入力してください</span>
@@ -113,17 +126,16 @@
         <div class="modal-backdrop bg-opacity-100" @click="closeAdminConfirm()"></div>
     </div>
 
-    <div class="modal backdrop-blur-sm" :class="{'modal-open': showDeleteConfirm}">
-        <div class="modal-box bg-white rounded-2xl shadow-2xl max-w-lg">
+    <div class="modal backdrop-blur-sm" :class="deleteModalClass()">
+        <div class="modal-box rounded-2xl shadow-2xl max-w-lg">
             <h3 class="mb-3 text-lg font-bold tracking-tight">ユーザを削除しますか？</h3>
             <p class="text-sm leading-relaxed text-base-content/70">
                 削除したユーザは一覧から非表示になります。この操作は取り消せません。
             </p>
             <p class="mt-3 text-sm" x-show="pendingDeleteUser">
                 対象：
-                <span class="font-medium" x-text="pendingDeleteUser?.name"></span>
-                <span class="text-base-content/60"
-                    x-text="pendingDeleteUser ? '（' + pendingDeleteUser.email + '）' : ''"></span>
+                <span class="font-medium" x-text="pendingDeleteUserName()"></span>
+                <span class="text-base-content/60" x-text="pendingDeleteUserEmailSuffix()"></span>
             </p>
             <label class="form-control mt-5">
                 <span class="label-text text-sm">確認のため「<span x-text="deleteConfirmPhrase"></span>」と入力してください</span>
@@ -141,6 +153,30 @@
             </div>
         </div>
         <div class="modal-backdrop bg-opacity-100" @click="closeDeleteConfirm()"></div>
+    </div>
+
+    <div class="modal backdrop-blur-sm" :class="lineIDModalClass()">
+        <div class="modal-box rounded-2xl shadow-2xl max-w-lg">
+            <h3 class="mb-3 text-lg font-bold tracking-tight">LINE WORKS IDを変更しますか？</h3>
+            <p class="text-sm leading-relaxed text-base-content/70">
+                本当にLINEWORKSのIDを変更しますか？誤っているIDの場合、回答の連絡などが届かなくなります。
+            </p>
+            <p class="mt-3 text-sm" x-show="pendingLineIDUser">
+                対象：
+                <span class="font-medium" x-text="pendingLineIDUserName()"></span>
+                <span class="text-base-content/60" x-text="pendingLineIDUserEmailSuffix()"></span>
+            </p>
+            <div class="modal-action">
+                <button type="button" class="btn" @click="closeLineIDConfirm(true)"
+                    :disabled="lineIDConfirming">キャンセル</button>
+                <button type="button" class="btn btn-primary" @click="confirmLineIDChange()"
+                    :disabled="lineIDConfirming">
+                    <span class="loading loading-spinner loading-sm" x-show="lineIDConfirming"></span>
+                    変更する
+                </button>
+            </div>
+        </div>
+        <div class="modal-backdrop bg-opacity-100" @click="closeLineIDConfirm(true)"></div>
     </div>
 </body>
 

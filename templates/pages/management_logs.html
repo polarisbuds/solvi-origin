@@ -28,10 +28,10 @@
                             </p>
                         </div>
                         <button type="button" class="btn btn-primary w-full sm:w-auto" @click="startDownloadAll()"
-                            :disabled="issuing || saving">
+                            :disabled="isLogBusy()">
                             <span class="loading loading-spinner loading-sm"
-                                x-show="issuing && issueMode === 'all'"></span>
-                            <span x-text="issuing && issueMode === 'all' ? '準備中...' : 'ダウンロード'"></span>
+                                x-show="isIssuingAll()"></span>
+                            <span x-text="downloadAllLabel()"></span>
                         </button>
                     </section>
 
@@ -45,7 +45,7 @@
                         <label class="form-control w-full max-w-xs">
                             <span class="label-text text-sm text-base-content/70">対象日</span>
                             <select class="select select-bordered w-full" x-model="selectedDate"
-                                :disabled="!hasDates || issuing || saving">
+                                :disabled="isDateSelectLocked()">
                                 <template x-for="date in dates" :key="date">
                                     <option :value="date" x-text="date"></option>
                                 </template>
@@ -55,10 +55,10 @@
                             </p>
                         </label>
                         <button type="button" class="btn btn-primary w-full sm:w-auto" @click="startDownloadByDate()"
-                            :disabled="!hasDates || !selectedDate || issuing || saving">
+                            :disabled="isDownloadByDateDisabled()">
                             <span class="loading loading-spinner loading-sm"
-                                x-show="issuing && issueMode === 'date'"></span>
-                            <span x-text="issuing && issueMode === 'date' ? '準備中...' : 'この日付を保存'"></span>
+                                x-show="isIssuingDate()"></span>
+                            <span x-text="downloadByDateLabel()"></span>
                         </button>
                     </section>
                 </div>
@@ -66,14 +66,14 @@
         </div>
     </div>
 
-    <div class="modal backdrop-blur-sm" :class="{'modal-open': showModal}">
-        <div class="modal-box bg-white rounded-2xl shadow-2xl max-w-lg">
+    <div class="modal backdrop-blur-sm" :class="modalClass()">
+        <div class="modal-box rounded-2xl shadow-2xl max-w-lg">
             <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-3 top-3" @click="closeModal()"
-                :disabled="issuing || saving">
+                :disabled="isLogBusy()">
                 <i data-lucide="x" class="h-4 w-4"></i>
             </button>
 
-            <template x-if="modalPhase === 'preparing'">
+            <template x-if="isPreparingPhase()">
                 <div class="py-4 text-center">
                     <h3 class="font-bold text-lg mb-6 tracking-tight">ダウンロードを準備しています</h3>
                     <span class="loading loading-spinner loading-lg text-primary"></span>
@@ -83,7 +83,7 @@
                 </div>
             </template>
 
-            <template x-if="modalPhase === 'ready'">
+            <template x-if="isReadyPhase()">
                 <div>
                     <h3 class="font-bold text-lg mb-4 tracking-tight">ダウンロードの準備が完了しました</h3>
                     <p class="text-sm text-base-content/70 leading-relaxed">
@@ -105,15 +105,15 @@
 
                     <div class="modal-action mt-2">
                         <button type="button" class="btn btn-primary font-bold" @click="saveZip()"
-                            :disabled="saving || !downloadKey">
+                            :disabled="isSaveZipLocked()">
                             <span class="loading loading-spinner loading-sm" x-show="saving"></span>
-                            <span x-text="saving ? '保存中...' : '保存'"></span>
+                            <span x-text="saveZipLabel()"></span>
                         </button>
                     </div>
                 </div>
             </template>
         </div>
-        <div class="modal-backdrop bg-opacity-100" @click="closeModal()" x-show="!issuing && !saving"></div>
+        <div class="modal-backdrop bg-opacity-100" @click="closeModal()" x-show="!isLogBusy()"></div>
     </div>
 </body>
 

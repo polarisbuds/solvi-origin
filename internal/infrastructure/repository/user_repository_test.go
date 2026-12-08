@@ -16,7 +16,7 @@ func TestUserRepository_CreateAndGetByEmail(t *testing.T) {
 		t.Skipf("postgres testcontainer unavailable: %v", err)
 	}
 
-	repo := repository.NewUserRepository(db)
+	repo := repository.NewUserRepositoryForTest(t, db)
 	user := &entity.User{Name: "Test", Email: "test-repo@solvi.local"}
 	if err := repo.Create(ctx, user); err != nil {
 		t.Fatal(err)
@@ -37,7 +37,7 @@ func TestUserRepository_SoftDeleteByUUID(t *testing.T) {
 		t.Skipf("postgres testcontainer unavailable: %v", err)
 	}
 
-	repo := repository.NewUserRepository(db)
+	repo := repository.NewUserRepositoryForTest(t, db)
 	user := &entity.User{Name: "DeleteMe", Email: "delete-repo@solvi.local"}
 	if err := repo.Create(ctx, user); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestUserRepository_CRUDAndNotFoundBranches(t *testing.T) {
 		t.Skipf("postgres testcontainer unavailable: %v", err)
 	}
 
-	repo := repository.NewUserRepository(db)
+	repo := repository.NewUserRepositoryForTest(t, db)
 	user := &entity.User{Name: "User1", Email: "u1@solvi.local", IsAdmin: true}
 	if err := repo.Create(ctx, user); err != nil {
 		t.Fatal(err)

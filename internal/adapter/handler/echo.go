@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"solvi/internal/domain/valueobject"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -45,6 +46,16 @@ func NewEcho(accessLogger, panicLogger *slog.Logger) *echo.Echo {
 	}
 
 	recover := newRecoverMiddleware(panicLogger)
+	ec.Use(
+		middleware.BodyLimit(valueobject.MaxIconUploadBytes), // 15MB
+		middleware.SecureWithConfig(middleware.SecureConfig{
+			XSSProtection:         "0",
+			ContentTypeNosniff:    "nosniff",
+			XFrameOptions:         "SAMEORIGIN",
+			HSTSMaxAge:            31536000,
+			HSTSExcludeSubdomains: false,
+		}),
+	)
 	ec.Use(RequestID(), middleware.RequestLogger(), recover.middleware)
 	return ec
 }

@@ -44,14 +44,15 @@ func (uc *ManagementUsecase) ListUsers(ctx context.Context) ([]outputmodel.UserO
 }
 
 type UserUpdateInput struct {
-	IsSupporter *bool
-	IsAdmin     *bool
+	IsSupporter      *bool
+	IsAdmin          *bool
+	LineWorksLoginID *string
 }
 
 func (uc *ManagementUsecase) UpdateUser(ctx context.Context, targetUUID, actorUUID string, input UserUpdateInput) error {
 	const op = opManagement + ".UpdateUser"
 	logutils.Debug(ctx, logutils.LayerUsecase, op, "処理開始", slog.String("target_uuid", targetUUID), slog.String("actor_uuid", actorUUID))
-	if input.IsSupporter == nil && input.IsAdmin == nil {
+	if input.IsSupporter == nil && input.IsAdmin == nil && input.LineWorksLoginID == nil {
 		usecase.LogBusinessWarn(ctx, op, "更新項目なし", fmt.Errorf("更新項目がありません"), slog.String("target_uuid", targetUUID))
 		return fmt.Errorf("更新項目がありません")
 	}
@@ -84,6 +85,10 @@ func (uc *ManagementUsecase) UpdateUser(ctx context.Context, targetUUID, actorUU
 	if input.IsSupporter != nil {
 		user.IsSupporter = *input.IsSupporter
 		user.IsSupporterOverridden = true
+	}
+
+	if input.LineWorksLoginID != nil {
+		user.LineWorksLoginID = *input.LineWorksLoginID
 	}
 
 	if err := uc.userRepo.Update(ctx, user); err != nil {

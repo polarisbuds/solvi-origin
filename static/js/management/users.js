@@ -1,4 +1,5 @@
 import { User } from "../model/user.js";
+import { modalOpenClass } from "../display.js";
 
 document.addEventListener("alpine:init", () => {
     Alpine.data("solviManagementUsers", () => ({
@@ -14,6 +15,11 @@ document.addEventListener("alpine:init", () => {
         deleteConfirmText: "",
         deleteConfirming: false,
         deleteConfirmPhrase: "確認しました",
+        editingLineIDUUID: "",
+        lineIDOriginal: "",
+        showLineIDConfirm: false,
+        pendingLineIDUser: null,
+        lineIDConfirming: false,
 
         init() {
             const el = document.getElementById("users-json");
@@ -21,7 +27,7 @@ document.addEventListener("alpine:init", () => {
                 this.users = JSON.parse(el.textContent || "[]").map((dto) =>
                     User.fromJSON(dto),
                 );
-            if (typeof lucide !== "undefined") lucide.createIcons();
+            this.createIcon();
         },
 
         get canConfirmAdmin() {
@@ -117,6 +123,72 @@ document.addEventListener("alpine:init", () => {
             return ok;
         },
 
+        async applyLineIDChange(user) {
+            return await this.updateUser(user, { lineID: user.lineID });
+        },
+
+        isLineIDEditing(user) {
+            return this.editingLineIDUUID === user.uuid;
+        },
+
+        lineIDIcon(user) {
+            return this.isLineIDEditing(user) ? "check" : "pencil";
+        },
+
+        endLineIDEdit() {
+            this.editingLineIDUUID = "";
+            this.lineIDOriginal = "";
+        },
+
+        openLineIDConfirm(user) {
+            this.pendingLineIDUser = user;
+            this.lineIDConfirming = false;
+            this.showLineIDConfirm = true;
+        },
+
+        closeLineIDConfirm(restore = false) {
+            if (this.lineIDConfirming) return;
+            if (restore && this.pendingLineIDUser) {
+                this.pendingLineIDUser.lineID = this.lineIDOriginal;
+            }
+            this.showLineIDConfirm = false;
+            this.pendingLineIDUser = null;
+            if (restore) this.endLineIDEdit();
+            this.createIcon();
+        },
+
+        async confirmLineIDChange() {
+            if (this.lineIDConfirming || !this.pendingLineIDUser) return;
+            this.lineIDConfirming = true;
+            const user = this.pendingLineIDUser;
+            const ok = await this.applyLineIDChange(user);
+            this.lineIDConfirming = false;
+            if (ok) {
+                this.showLineIDConfirm = false;
+                this.pendingLineIDUser = null;
+                this.endLineIDEdit();
+                this.createIcon();
+            } else {
+                this.showLineIDConfirm = false;
+                this.pendingLineIDUser = null;
+            }
+        },
+
+        onLineIDAction(user) {
+            if (!this.isLineIDEditing(user)) {
+                this.editingLineIDUUID = user.uuid;
+                this.lineIDOriginal = user.lineID;
+                this.createIcon();
+                return;
+            }
+            if (user.lineID === this.lineIDOriginal) {
+                this.endLineIDEdit();
+                this.createIcon();
+                return;
+            }
+            this.openLineIDConfirm(user);
+        },
+
         openDeleteConfirm(user) {
             if (this.isSelf(user)) return;
             this.pendingDeleteUser = user;
@@ -141,9 +213,12 @@ document.addEventListener("alpine:init", () => {
             const user = this.pendingDeleteUser;
             let deleted = false;
             try {
-                const res = await fetch(`/api/v1/management/users/${user.uuid}`, {
-                    method: "DELETE",
-                });
+                const res = await fetch(
+                    `/api/v1/management/users/${user.uuid}`,
+                    {
+                        method: "DELETE",
+                    },
+                );
                 if (!res.ok) {
                     const msg = await res
                         .json()
@@ -165,5 +240,55 @@ document.addEventListener("alpine:init", () => {
             }
             if (deleted) this.closeDeleteConfirm();
         },
+
+        adminModalClass() {
+            return modalOpenClass(this.showAdminConfirm);
+        },
+
+        deleteModalClass() {
+            return modalOpenClass(this.showDeleteConfirm);
+        },
+
+        lineIDModalClass() {
+            return modalOpenClass(this.showLineIDConfirm);
+        },
+
+        pendingAdminUserName() {
+            return this.pendingAdminUser?.name ?? "";
+        },
+
+        pendingAdminUserEmailSuffix() {
+            if (!this.pendingAdminUser) return "";
+            return `（${this.pendingAdminUser.email}）`;
+        },
+
+        pendingDeleteUserName() {
+            return this.pendingDeleteUser?.name ?? "";
+        },
+
+        pendingDeleteUserEmailSuffix() {
+            if (!this.pendingDeleteUser) return "";
+            return `（${this.pendingDeleteUser.email}）`;
+        },
+
+        pendingLineIDUserName() {
+            return this.pendingLineIDUser?.name ?? "";
+        },
+
+        pendingLineIDUserEmailSuffix() {
+            if (!this.pendingLineIDUser) return "";
+            return `（${this.pendingLineIDUser.email}）`;
+        },
+
+        isSelfAdmin(user) {
+            return this.isSelf(user) && user.isAdmin;
+        },
+
+        createIcon() {
+            this.$nextTick(() => {
+                if (typeof lucide !== "undefined") lucide.createIcons();
+            });
+        },
+
     }));
 });

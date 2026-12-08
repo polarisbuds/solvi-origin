@@ -55,6 +55,9 @@ func (repo *LogRepository) ListNames(ctx context.Context) ([]string, error) {
 		if d.IsDir() {
 			return nil
 		}
+		if _, ok := parseLogDate(d.Name()); !ok {
+			return nil
+		}
 		names = append(names, d.Name())
 		return nil
 	})
@@ -70,6 +73,9 @@ func (repo *LogRepository) ListNames(ctx context.Context) ([]string, error) {
 func (repo *LogRepository) Open(ctx context.Context, name string) (io.ReadCloser, error) {
 	const op = opLogRepo + ".Open"
 	logutils.Debug(ctx, logutils.LayerRepository, op, "ログファイル開く", slog.String("name", name))
+	if _, ok := parseLogDate(name); !ok {
+		return nil, fmt.Errorf("許可されていないログファイル名です")
+	}
 	f, err := repo.logDirectory.OpenFile(name, os.O_RDONLY, 0)
 	if err != nil {
 		logutils.Error(ctx, logutils.LayerRepository, op, "ログファイル開く失敗", slog.String("name", name), slog.String("err", err.Error()))

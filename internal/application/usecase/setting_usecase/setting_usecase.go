@@ -6,7 +6,6 @@ import (
 	_ "image/jpeg"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"strings"
 
 	"solvi/internal/application/converter"
@@ -21,16 +20,14 @@ import (
 const opSetting = "setting_usecase"
 
 type SettingUsecase struct {
-	userRepo  repo.UserRepository
-	fileRepo  repo.FileRepository
-	uploadDir string
+	userRepo repo.UserRepository
+	fileRepo repo.FileRepository
 }
 
-func NewSettingUsecase(userRepo repo.UserRepository, fileRepo repo.FileRepository, uploadDir string) *SettingUsecase {
+func NewSettingUsecase(userRepo repo.UserRepository, fileRepo repo.FileRepository) *SettingUsecase {
 	return &SettingUsecase{
-		userRepo:  userRepo,
-		uploadDir: uploadDir,
-		fileRepo:  fileRepo,
+		userRepo: userRepo,
+		fileRepo: fileRepo,
 	}
 }
 
@@ -62,15 +59,13 @@ func (uc *SettingUsecase) UploadIcon(ctx context.Context, userID uint, filename 
 	}
 
 	oldIcon := ""
-	if user.Icon != nil {
+	if user.Icon != nil && user.IconBlob != nil {
 		oldIcon = *user.Icon
 	}
 
-	iconName := uuid.NewString() + filepath.Ext(filename)
-	path := filepath.Join(uc.uploadDir, iconName)
+	iconName := uuid.NewString() + ".png"
 
-	logutils.Info(ctx, "ユーザ取得成功", "path", path)
-	f, err := uc.fileRepo.CreateFile(ctx, path)
+	f, err := uc.fileRepo.CreateFile(ctx, iconName)
 	if err != nil {
 		logutils.Error(ctx, logutils.LayerUsecase, op, "アイコンファイル作成失敗", slog.Uint64("user_id", uint64(userID)), slog.String("err", err.Error()))
 		return err

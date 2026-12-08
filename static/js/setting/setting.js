@@ -18,6 +18,18 @@ document.addEventListener("alpine:init", () => {
             if (typeof lucide !== "undefined") lucide.createIcons();
         },
 
+        pickerClass() {
+            return this.loading ? { "pointer-events-none": true } : {};
+        },
+
+        hasIcon() {
+            return Boolean(this.form.icon);
+        },
+
+        iconInitialLabel() {
+            return this.form.name ? this.form.name.charAt(0) : "?";
+        },
+
         async onIconChange(e) {
             const file = e.target.files?.[0];
             if (!file) return;

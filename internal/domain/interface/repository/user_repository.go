@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"solvi/internal/domain/entity"
 )
@@ -16,5 +17,8 @@ type UserRepository interface {
 	CountAdmins(ctx context.Context) (int64, error)
 	Create(ctx context.Context, user *entity.User) error
 	Update(ctx context.Context, user *entity.User) error
+	UpdateLastLoggedInAt(ctx context.Context, user *entity.User, loggedInAt time.Time) error
 	SoftDeleteByUUID(ctx context.Context, uuid string) error
+	GetIcon(user *entity.User) ([]byte, error)
+	UpdateLineWorksLoginID(ctx context.Context, uuid, lineWorksID string) error
 }

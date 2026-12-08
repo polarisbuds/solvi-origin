@@ -1,6 +1,8 @@
 package outputmodel
 
-import "html/template"
+import (
+	"html/template"
+)
 
 type UserOutput struct {
 	UUID           string       `json:"uuid"`
@@ -11,4 +13,6 @@ type UserOutput struct {
 	IconBase64     template.URL `json:"iconBase64"`
 	IsSupporter    bool         `json:"isSupporter"`
 	IsAdmin        bool         `json:"isAdmin"`
+	LineID         string       `json:"lineID"`
+	LastLoggedInAt string       `json:"lastLoggedInAt"`
 }

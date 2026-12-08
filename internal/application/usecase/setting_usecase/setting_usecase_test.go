@@ -3,6 +3,7 @@ package setting_usecase_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -24,8 +25,12 @@ type passthroughFileRepo struct {
 	uploadDir string
 }
 
-func (r passthroughFileRepo) CreateFile(_ context.Context, path string) (io.ReadWriteCloser, error) {
-	return os.Create(path)
+func (r passthroughFileRepo) CreateFile(_ context.Context, iconName string) (io.ReadWriteCloser, error) {
+	return os.Create(filepath.Join(r.uploadDir, filepath.Base(iconName)))
+}
+
+func (r passthroughFileRepo) ReadFile(_ context.Context, iconName string) ([]byte, error) {
+	return os.ReadFile(filepath.Join(r.uploadDir, filepath.Base(iconName)))
 }
 
 func (r passthroughFileRepo) ResizeImage(_ context.Context, _ uint, reader io.Reader) (io.Reader, error) {
@@ -37,15 +42,23 @@ func (r passthroughFileRepo) ResizeImage(_ context.Context, _ uint, reader io.Re
 }
 
 func (r passthroughFileRepo) DeleteFile(_ context.Context, iconName string) error {
-	name := strings.TrimSpace(iconName)
-	if name == "" {
+	trimmed := strings.TrimSpace(iconName)
+	if trimmed == "" {
 		return nil
 	}
-	return os.Remove(filepath.Join(r.uploadDir, name))
+	base := filepath.Base(trimmed)
+	if base == "." || base == ".." || base != trimmed {
+		return fmt.Errorf("不正なアイコンファイル名です: %s", iconName)
+	}
+	err := os.Remove(filepath.Join(r.uploadDir, base))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 func newTestUsecase(userRepo *repomock.MockUserRepository, uploadDir string) *setuc.SettingUsecase {
-	return setuc.NewSettingUsecase(userRepo, passthroughFileRepo{uploadDir: uploadDir}, uploadDir)
+	return setuc.NewSettingUsecase(userRepo, passthroughFileRepo{uploadDir: uploadDir})
 }
 
 func TestUploadIcon_ReplacesOldIcon(t *testing.T) {

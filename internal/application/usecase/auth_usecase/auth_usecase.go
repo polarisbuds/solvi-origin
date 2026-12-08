@@ -29,8 +29,9 @@ type AuthUsecase struct {
 }
 
 const (
-	domain = "@cap-net.co.jp"
-	opAuth = "auth_usecase"
+	domain   = "@cap-net.co.jp"
+	opAuth   = "auth_usecase"
+	lwDomain = "@cap"
 )
 
 func NewAuthUsecase(ldapClient ext.LDAPClient, userRepo repo.UserRepository) *AuthUsecase {
@@ -60,7 +61,7 @@ func (uc *AuthUsecase) LoginLDAP(ctx context.Context, email, password string) (s
 			return "", outputmodel.UserOutput{}, err
 		}
 		logutils.Debug(ctx, logutils.LayerUsecase, op, "新規ユーザ作成", slog.String("email", ldapUser.Mail))
-		user = &entity.User{Name: ldapUser.Name, Email: ldapUser.Mail, DepartmentName: ldapUser.Department, LineWorksLoginID: ldapUser.UserName}
+		user = &entity.User{Name: ldapUser.Name, Email: ldapUser.Mail, DepartmentName: ldapUser.Department, LineWorksLoginID: ldapUser.UserName + lwDomain}
 		if err := uc.userRepo.Create(ctx, user); err != nil {
 			usecase.LogRepoPropagation(ctx, op, "ユーザ作成失敗", err, slog.String("email", ldapUser.Mail))
 			return "", outputmodel.UserOutput{}, err
@@ -81,6 +82,9 @@ func (uc *AuthUsecase) LoginLDAP(ctx context.Context, email, password string) (s
 	if err != nil {
 		logutils.Error(ctx, logutils.LayerUsecase, op, "トークン発行失敗", slog.Uint64("user_id", uint64(user.ID)), slog.String("err", err.Error()))
 		return "", outputmodel.UserOutput{}, err
+	}
+	if err := uc.userRepo.UpdateLastLoggedInAt(ctx, user, time.Now()); err != nil {
+		logutils.Error(ctx, logutils.LayerUsecase, op, "最終ログイン日時更新失敗", slog.Uint64("user_id", uint64(user.ID)), slog.String("err", err.Error()))
 	}
 	logutils.Info(ctx, logutils.LayerUsecase, op, "ログイン成功", slog.String("method", "ldap"), slog.String("email", user.Email), slog.Uint64("user_id", uint64(user.ID)))
 	return token, converter.UserEntityToOutput(user), nil
@@ -111,6 +115,9 @@ func (uc *AuthUsecase) LoginBasic(ctx context.Context, email, password string) (
 	if err != nil {
 		logutils.Error(ctx, logutils.LayerUsecase, op, "トークン発行失敗", slog.Uint64("user_id", uint64(user.ID)), slog.String("err", err.Error()))
 		return "", outputmodel.UserOutput{}, err
+	}
+	if err := uc.userRepo.UpdateLastLoggedInAt(ctx, user, time.Now()); err != nil {
+		logutils.Error(ctx, logutils.LayerUsecase, op, "最終ログイン日時更新失敗", slog.Uint64("user_id", uint64(user.ID)), slog.String("err", err.Error()))
 	}
 	logutils.Info(ctx, logutils.LayerUsecase, op, "ログイン成功", slog.String("method", "basic"), slog.String("email", user.Email), slog.Uint64("user_id", uint64(user.ID)))
 	return token, converter.UserEntityToOutput(user), nil
