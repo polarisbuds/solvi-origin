@@ -48,8 +48,8 @@ func NewClient(cfg config.LineWorksSetting) (*Client, error) {
 	}, nil
 }
 
-func (c *Client) SendChannelMessage(ctx context.Context, text string) (int, error) {
-	path := fmt.Sprintf("%s/v1.0/bots/%s/channels/%s/messages", c.cfg.APIBase, url.PathEscape(c.cfg.BotID), url.PathEscape(c.cfg.ChannelID))
+func (c *Client) SendChannelMessage(ctx context.Context, channelID, text string) (int, error) {
+	path := fmt.Sprintf("%s/v1.0/bots/%s/channels/%s/messages", c.cfg.APIBase, url.PathEscape(c.cfg.BotID), url.PathEscape(channelID))
 	return c.send(ctx, path, text)
 }
 
@@ -181,19 +181,26 @@ func (c *Client) fetchToken(ctx context.Context) (string, time.Time, error) {
 	}
 	var parsed struct {
 		AccessToken string `json:"access_token"`
-		ExpiresIn   int    `json:"expires_in"`
+		ExpiresIn   string `json:"expires_in"`
 	}
+
 	if err := json.Unmarshal(body, &parsed); err != nil || parsed.AccessToken == "" {
 		return "", time.Time{}, fmt.Errorf("line works token request failed: status=%d", resp.StatusCode)
 	}
-	if parsed.ExpiresIn <= 0 {
-		parsed.ExpiresIn = 3600
+
+	var expiresIn int64
+	if expiresIn, err = strconv.ParseInt(parsed.ExpiresIn, 10, 64); err != nil {
+		return "", time.Time{}, fmt.Errorf("invalid expires_in")
+	}
+
+	if expiresIn <= 0 {
+		expiresIn = 3600
 	}
 	skew := tokenRefreshSkew
-	if time.Duration(parsed.ExpiresIn)*time.Second <= skew*2 {
-		skew = time.Duration(parsed.ExpiresIn) * time.Second / 2
+	if time.Duration(expiresIn)*time.Second <= skew*2 {
+		skew = time.Duration(expiresIn) * time.Second / 2
 	}
-	expiry := time.Now().Add(time.Duration(parsed.ExpiresIn)*time.Second - skew)
+	expiry := time.Now().Add(time.Duration(expiresIn)*time.Second - skew)
 	return parsed.AccessToken, expiry, nil
 }
 

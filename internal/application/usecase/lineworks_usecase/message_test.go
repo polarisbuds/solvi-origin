@@ -3,6 +3,7 @@ package lineworks_usecase
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMessagesIncludeQuestionUUIDAndLink(t *testing.T) {
@@ -12,8 +13,9 @@ func TestMessagesIncludeQuestionUUIDAndLink(t *testing.T) {
 		t.Fatalf("link=%s", link)
 	}
 
-	received := ReceivedMessage(id, "田中", "件名", "要約", link)
-	answered := AnsweredMessage(id, link)
+	due, _ := time.Parse(datetimeFormat, "2006/01/02 15:04")
+	received := ReceivedMessage(id, "開発一部", "田中", "件名", "要約", link, &due)
+	answered := AnsweredMessage(id, link, "佐藤")
 	reopened := ReopenedMessage(id, "追加です", "佐藤", link)
 	for _, body := range []string{received, answered, reopened} {
 		if !strings.Contains(body, "#"+id) {
