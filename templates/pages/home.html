@@ -9,6 +9,7 @@
 <body class="bg-base-200 font-sans antialiased" x-data="solviHome" x-init="init()">
     {{template "notices" .}}
     <script type="application/json" id="questions-json">{{.QuestionsJSON}}</script>
+    <script type="application/json" id="user-json">{{.UserJSON}}</script>
     <script>window.solviSSEEnabled = true; window.solviIsSupporter = "{{.IsSupporter}}"; window.solviIsAdmin = "{{.IsAdmin}}"; window.solviCanViewAll = "{{.CanViewAll}}";</script>
     <div class="flex h-screen overflow-hidden">
         {{template "sidebar" .}}
@@ -17,36 +18,44 @@
             <main class="flex-1 min-h-0 overflow-y-auto p-4 md:p-6">
                 <div class="mb-4 flex w-full flex-wrap items-center justify-between gap-3">
                     <div class="join">
-                        <button type="button" class="btn btn-sm join-item"
-                            :class="viewMode === 'table' ? 'btn-active' : 'btn-outline'"
+                        <button type="button" class="btn btn-sm join-item" :class="viewModeTableClass()"
                             @click="setViewMode('table')">表</button>
-                        <button type="button" class="btn btn-sm join-item"
-                            :class="viewMode === 'card' ? 'btn-active' : 'btn-outline'"
+                        <button type="button" class="btn btn-sm join-item" :class="viewModeCardClass()"
                             @click="setViewMode('card')">カード</button>
                     </div>
-                    <a href="/questions/new" class="btn btn-primary btn-sm shrink-0">
-                        <i data-lucide="plus" class="h-4 w-4"></i> 新規質問
-                    </a>
+                    <div class="flex flex-row gap-2">
+                        {{ if or (.IsSupporter) (.IsAdmin) }}
+                        <label class="label gap-1">
+                            <input type="checkbox" checked="checked" class="checkbox checkbox-sm"
+                                @click="toggleShowOnlyMyQuestion" x-model="showOnlyMyQuestion" />
+                            自分の質問のみを表示
+                        </label>
+                        {{ end }}
+                        <a href="/questions/new" class="btn btn-primary btn-sm shrink-0">
+                            <i data-lucide="plus" class="h-4 w-4"></i> 質問の投稿
+                        </a>
+                    </div>
                 </div>
 
                 <div
-                    class="mb-4 flex flex-col gap-3 rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm xl:flex-row xl:items-end">
-                    <div class="w-full shrink-0 xl:w-56">
+                    class="mb-4 flex flex-col gap-3 rounded-2xl justify-between border border-base-300 bg-base-100 p-4 shadow-sm xl:flex-row xl:items-end">
+                    <div class="w-full shrink-0" :class="isSupporter || isAdmin ? 'xl:w-1/2':'xl:w-1/3'">
                         <input type="search" class="input input-bordered w-full placeholder-base-content/60"
-                            placeholder="キーワードで絞り込み" x-model="filter">
+                            placeholder="絞り込み（カンマ区切り）" x-model="filter">
                     </div>
-                    <div class="grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
-                        <div class="form-control min-w-0">
+                    <div class="grid min-w-0 flex-1 grid-cols-2 md:grid-cols-4 gap-3 justify-end">
+                        <div class="form-control min-w-0 grid-cols-4">
                             <label class="label py-1">
                                 <span class="label-text text-xs">ソート</span>
                             </label>
                             <select class="select select-bordered select-sm w-full max-w-full" x-model="sortDir">
-                                <option value="due.asc">期日（昇順）</option>
+                                <option value="created.desc">作成日（新しい順）</option>
+                                <option value="created.asc">作成日（古い順）</option>
                                 <option value="due.desc">期日（降順）</option>
-                                <option value="created.asc">作成日（昇順）</option>
-                                <option value="created.desc">作成日（降順）</option>
+                                <option value="due.asc">期日（昇順）</option>
                             </select>
                         </div>
+                        {{ if or (.IsSupporter) (.IsAdmin) }}
                         <div class="form-control min-w-0">
                             <label class="label py-1">
                                 <span class="label-text text-xs">回答期日</span>
@@ -54,8 +63,7 @@
                             <div class="dropdown w-full">
                                 <div tabindex="0" role="button"
                                     class="select select-bordered select-sm flex w-full items-center justify-between gap-2">
-                                    <span class="truncate"
-                                        x-text="selectedDues.length ? selectedDues.length + '件選択' : 'すべて'"></span>
+                                    <span class="truncate" x-text="selectedDuesLabel()"></span>
                                 </div>
                                 <ul tabindex="0"
                                     class="dropdown-content menu z-10 mt-1 w-full min-w-52 max-w-[calc(100vw-2rem)] rounded-box border border-base-300 bg-base-100 p-2 shadow">
@@ -63,7 +71,7 @@
                                         <li>
                                             <label class="flex cursor-pointer items-center gap-2 px-2 py-1">
                                                 <input type="checkbox" class="checkbox checkbox-sm"
-                                                    :checked="selectedDues.includes(due)" @change="toggleDue(due)">
+                                                    :checked="isDueSelected(due)" @change="toggleDue(due)">
                                                 <span class="text-sm" x-text="due"></span>
                                             </label>
                                         </li>
@@ -71,6 +79,7 @@
                                 </ul>
                             </div>
                         </div>
+                        {{ end }}
                         <div class="form-control min-w-0">
                             <label class="label py-1">
                                 <span class="label-text text-xs">ステータス</span>
@@ -78,16 +87,15 @@
                             <div class="dropdown w-full">
                                 <div tabindex="0" role="button"
                                     class="select select-bordered select-sm flex w-full items-center justify-between gap-2">
-                                    <span class="truncate"
-                                        x-text="selectedStatuses.length ? selectedStatuses.length + '件選択' : 'すべて'"></span>
+                                    <span class="truncate" x-text="selectedStatusesLabel()"></span>
                                 </div>
                                 <ul tabindex="0"
-                                    class="dropdown-content menu z-10 mt-1 w-full min-w-52 max-w-[calc(100vw-2rem)] rounded-box border border-base-300 bg-base-100 p-2 shadow">
+                                    class="dropdown-content menu z-10 mt-1 w-full min-w-20 max-w-[calc(100vw-2rem)] rounded-box border border-base-300 bg-base-100 p-2 shadow">
                                     <template x-for="opt in statusOptions" :key="opt.value">
                                         <li>
                                             <label class="flex cursor-pointer items-center gap-2 px-2 py-1">
                                                 <input type="checkbox" class="checkbox checkbox-sm"
-                                                    :checked="selectedStatuses.includes(opt.value)"
+                                                    :checked="isStatusSelected(opt.value)"
                                                     @change="toggleStatus(opt.value)">
                                                 <span class="text-sm" x-text="opt.label"></span>
                                             </label>
@@ -96,6 +104,7 @@
                                 </ul>
                             </div>
                         </div>
+                        {{ if .IsAIEnable }}
                         <div class="form-control min-w-0">
                             <label class="label py-1">
                                 <span class="label-text text-xs">対応種別</span>
@@ -106,15 +115,15 @@
                                 <option value="ai">AI対応のみ</option>
                             </select>
                         </div>
-                        <div class="form-control min-w-0" x-show="availableTags().length > 0">
+                        {{ end }}
+                        <div class="form-control min-w-0" x-show="showTagFilter()">
                             <label class="label py-1">
                                 <span class="label-text text-xs">タグ</span>
                             </label>
                             <div class="dropdown w-full">
                                 <div tabindex="0" role="button"
                                     class="select select-bordered select-sm flex w-full items-center justify-between gap-2">
-                                    <span class="truncate"
-                                        x-text="selectedTags.length ? selectedTags.length + '件選択' : 'すべて'"></span>
+                                    <span class="truncate" x-text="selectedTagsLabel()"></span>
                                 </div>
                                 <ul tabindex="0"
                                     class="dropdown-content menu z-10 mt-1 max-h-60 w-full min-w-52 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow">
@@ -122,8 +131,8 @@
                                         <li>
                                             <label class="flex cursor-pointer items-center gap-2 px-2 py-1">
                                                 <input type="checkbox" class="checkbox checkbox-sm"
-                                                    :checked="selectedTags.includes(tag)" @change="toggleTag(tag)">
-                                                <span class="min-w-0 break-all text-sm" x-text="tag"></span>
+                                                    :checked="isTagSelected(tag)" @change="toggleTag(tag)">
+                                                <span class="min-w-0 break-all text-sm " x-text="tag"></span>
                                             </label>
                                         </li>
                                     </template>
@@ -133,69 +142,67 @@
                     </div>
                 </div>
 
-                <div x-show="viewMode === 'table'"
+                <div x-show="isTableView()"
                     class="max-w-full overflow-x-auto rounded-2xl border border-base-300 bg-base-100 shadow-sm">
                     <table class="table">
                         <thead>
                             <tr>
-                                <th>日時</th>
-                                <th>件名</th>
-                                <template x-if="isSupporter || isAdmin">
-                                    <th>質問者</th>
+                                <th class="w-28">日時</th>
+                                <th :class="isStaff() ? 'w-48':''">件名</th>
+                                <template x-if="isStaff()">
+                                    <th class="w-48 max-w-52">質問者</th>
                                 </template>
-                                <template x-if="isSupporter || isAdmin">
-                                    <th>部署</th>
+                                <template x-if="isStaff()">
+                                    <th class="w-48 max-w-52">部署</th>
                                 </template>
-                                <th>期日</th>
-                                <th>ステータス</th>
-                                <th>タグ</th>
+                                <th class="w-28">期日</th>
+                                <th class="w-24">ステータス</th>
+                                <th class="w-40">タグ</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <template x-for="q in visibleQuestions()" :key="q.uuid">
-                                <tr class="cursor-pointer hover:bg-base-200/60"
-                                    @click="location.href = '/questions/' + q.uuid">
-                                    <td class="whitespace-nowrap text-sm" x-text="q.createdDate + ' ' + q.createdTime">
+                            <template x-for="q in pagedItems()" :key="q.uuid">
+                                <tr class="cursor-pointer" :class="questionRowClass(q)" @click="openQuestion(q)">
+                                    <td class="whitespace-nowrap text-sm" x-text="questionCreatedAtLabel(q)">
                                     </td>
                                     <td class="max-w-[16rem] font-medium">
                                         <span class="line-clamp-2" x-text="q.title"></span>
                                     </td>
-                                    <template x-if="isSupporter || isAdmin">
+                                    <template x-if="isStaff()">
                                         <td>
-                                            <div class="flex flex-1 gap-2" x-data="{ icon: '' }"
-                                                x-init="icon = await userIcon(q.questionUserUUID)">
+                                            <div class="flex flex-1 gap-2" x-init="ensureUserIcon(q.questionUserUUID)">
                                                 <span
-                                                    class="grid h-7 w-7 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-content">
-                                                    <template x-if="!icon || icon === ''">
+                                                    class="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full bg-primary text-xs font-semibold text-primary-content">
+                                                    <template x-if="!hasUserIcon(q.questionUserUUID)">
                                                         <span x-text="initial(q.questionUserName)"></span>
                                                     </template>
-                                                    <template x-if="icon || icon !== ''">
-                                                        <div class="w-full h-full mask mask-circle">
-                                                            <img :src="icon" :alt="q.questionUserName"
-                                                                class="w-full h-full object-cover">
-                                                        </div>
+                                                    <template x-if="hasUserIcon(q.questionUserUUID)">
+                                                        <img :src="userIconSrc(q.questionUserUUID)"
+                                                            :alt="q.questionUserName"
+                                                            class="h-full w-full object-cover">
                                                     </template>
                                                 </span>
                                                 <span class="whitespace-nowrap text-sm"
-                                                    x-text="q.questionUserName || '質問者名'"></span>
+                                                    x-text="questionUserNameDisplay(q)"></span>
                                             </div>
                                         </td>
                                     </template>
-                                    <template x-if="isSupporter || isAdmin">
-                                        <td class="whitespace-nowrap text-sm"
-                                            x-text="q.questionUserDepartment || '部署名'">
+                                    <template x-if="isStaff()">
+                                        <td class="whitespace-nowrap text-sm" x-text="questionDepartmentDisplay(q)">
                                         </td>
                                     </template>
                                     <td class="whitespace-nowrap text-sm" x-text="formatDue(q.answerDue)"></td>
                                     <td class="whitespace-nowrap">
-                                        <span class="badge badge-sm" :class="statusBadge(q.supportStatus)"
-                                            x-text="statusLabel(q.supportStatus)"></span>
+                                        <span class="badge badge-sm" :class="questionStatusBadgeClass(q)"
+                                            x-text="questionStatusLabel(q)"></span>
                                     </td>
                                     <td>
                                         <div class="flex flex-wrap gap-1">
-                                            <template x-if="q.isRequireHumanSupport && (isSupporter || isAdmin)">
-                                                <p class="badge badge-outline badge-sm badge-warning">人的対応が必要</p>
+                                            {{ if .IsAIEnable }}
+                                            <template x-if="isHumanSupportQuestion(q)">
+                                                <p class="badge badge-outline badge-sm badge-warning">人的対応</p>
                                             </template>
+                                            {{ end }}
                                             <template x-for="tag in (q.tags || [])" :key="tag">
                                                 <span class="badge badge-outline badge-sm" x-text="tag"></span>
                                             </template>
@@ -207,32 +214,33 @@
                     </table>
                 </div>
 
-                <div x-show="viewMode === 'card'" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    <template x-for="q in visibleQuestions()" :key="q.uuid">
-                        <a :href="'/questions/' + q.uuid"
-                            class="card min-w-0 border border-base-300 bg-base-100 shadow-sm transition hover:shadow-md">
+                <div x-show="isCardView()" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <template x-for="q in pagedItems()" :key="q.uuid">
+                        <a :href="questionHref(q)"
+                            class="card min-w-0 border border-base-300 shadow-sm transition hover:shadow-md"
+                            :class="questionCardClass(q)">
                             <div class="card-body gap-3">
                                 <div class="flex flex-wrap items-start justify-between gap-2">
                                     <div class="flex min-w-0 flex-wrap gap-x-1">
                                         <span class="text-xs text-base-content/60">質問日時</span>
                                         <span class="text-xs text-base-content/60"
-                                            x-text="q.createdDate + ' ' + q.createdTime"></span>
+                                            x-text="questionCreatedAtLabel(q)"></span>
                                     </div>
-                                    <span class="badge badge-sm shrink-0" :class="statusBadge(q.supportStatus)"
-                                        x-text="statusLabel(q.supportStatus)"></span>
+                                    <span class="badge badge-sm shrink-0" :class="questionStatusBadgeClass(q)"
+                                        x-text="questionStatusLabel(q)"></span>
                                 </div>
                                 <h2 class="card-title break-words text-base" x-text="q.title"></h2>
                                 <p class="line-clamp-2 min-h-10 break-words text-sm text-base-content/80"
                                     x-text="showContentFirstLine(q.content)"></p>
-                                <div class="flex min-w-0 items-center gap-2" x-data="{ icon: '' }"
-                                    x-init="icon = await userIcon(q.questionUserUUID)">
+                                <div class="flex min-w-0 items-center gap-2"
+                                    x-init="ensureUserIcon(q.questionUserUUID)">
                                     <span
                                         class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-primary text-xs font-semibold text-primary-content">
-                                        <template x-if="!icon">
+                                        <template x-if="!hasUserIcon(q.questionUserUUID)">
                                             <span x-text="initial(q.questionUserName)"></span>
                                         </template>
-                                        <template x-if="icon">
-                                            <img :src="icon" :alt="q.questionUserName"
+                                        <template x-if="hasUserIcon(q.questionUserUUID)">
+                                            <img :src="userIconSrc(q.questionUserUUID)" :alt="q.questionUserName"
                                                 class="h-full w-full object-cover">
                                         </template>
                                     </span>
@@ -244,10 +252,12 @@
                                     </div>
                                 </div>
                                 <div class="flex flex-col gap-1">
-                                    <template x-if="q.isRequireHumanSupport && (isSupporter || isAdmin)">
-                                        <span class="text-right text-xs text-warning">人的対応が必要</span>
+                                    {{ if .IsAIEnable }}
+                                    <template x-if="isHumanSupportQuestion(q)">
+                                        <span class="text-right text-xs text-warning">人的対応</span>
                                     </template>
-                                    <template x-if="q.tags && q.tags.length > 0">
+                                    {{ end }}
+                                    <template x-if="hasQuestionTags(q)">
                                         <div class="flex flex-wrap justify-end gap-1">
                                             <template x-for="tag in (q.tags || [])" :key="tag">
                                                 <span class="badge badge-outline badge-sm max-w-full break-all"
@@ -264,7 +274,8 @@
                         </a>
                     </template>
                 </div>
-                <p class="mt-8 text-center text-sm text-base-content/50" x-show="visibleQuestions().length === 0">
+                {{template "pagination"}}
+                <p class="mt-8 text-center text-sm text-base-content/50" x-show="showEmptyQuestions()">
                     質問がありません</p>
             </main>
         </div>

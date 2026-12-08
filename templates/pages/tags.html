@@ -14,8 +14,8 @@
         <div class="flex min-w-0 flex-1 flex-col">
             {{template "header" dict "Breadcrumb" "タグ管理" "User" .User}}
             <main class="flex-1 p-4 md:p-6">
-                <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <input type="search" class="input input-bordered w-full max-w-xs placeholder-base-content/60"
+                <div class="mb-4 flex flex-wrap items-center justify-between gap-3 w-full">
+                    <input type="search" class="input input-bordered w-full placeholder-base-content/60"
                         placeholder="タグ名で検索" x-model="filter">
                 </div>
                 <div class="overflow-x-auto rounded-2xl border border-base-300 bg-base-100 shadow-sm">
@@ -28,29 +28,29 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <template x-for="tag in filteredTags()" :key="tag.name">
+                            <template x-for="tag in pagedItems()" :key="tag.name">
                                 <tr>
                                     <td>
-                                        <template x-if="editing === tag.name">
+                                        <template x-if="isEditing(tag.name)">
                                             <input type="text" class="input input-bordered input-sm" x-model="editName">
                                         </template>
-                                        <template x-if="editing !== tag.name">
+                                        <template x-if="!isEditing(tag.name)">
                                             <span x-text="tag.name"></span>
                                         </template>
                                     </td>
                                     <td x-text="tag.count"></td>
                                     <td class="text-right">
-                                        <template x-if="editing === tag.name">
+                                        <template x-if="isEditing(tag.name)">
                                             <div>
                                                 <button type="button" class="btn btn-ghost btn-xs"
                                                     @click="saveRename(tag.name)">保存</button>
                                                 <button type="button" class="btn btn-ghost btn-xs text-error"
                                                     @click="deleteTag(tag.name)">削除</button>
                                                 <button type="button" class="btn btn-ghost btn-xs"
-                                                    @click="editing = ''">取消</button>
+                                                    @click="cancelEdit()">取消</button>
                                             </div>
                                         </template>
-                                        <template x-if="editing !== tag.name">
+                                        <template x-if="!isEditing(tag.name)">
                                             <div>
                                                 <button type="button" class="btn btn-ghost btn-xs"
                                                     @click="startEdit(tag.name)">編集</button>
@@ -62,7 +62,8 @@
                         </tbody>
                     </table>
                 </div>
-                <p class="mt-6 text-center text-sm text-base-content/50" x-show="filteredTags().length === 0">タグがありません
+                {{template "pagination"}}
+                <p class="mt-6 text-center text-sm text-base-content/50" x-show="isTagListEmpty()">タグがありません
                 </p>
             </main>
         </div>

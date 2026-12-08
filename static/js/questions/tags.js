@@ -1,4 +1,5 @@
 import { Tag } from '../model/tag.js';
+import { pagerMethods } from '../pagination.js';
 
 document.addEventListener('alpine:init', () => {
   Alpine.data('solviTags', () => ({
@@ -6,11 +7,13 @@ document.addEventListener('alpine:init', () => {
     filter: '',
     editing: '',
     editName: '',
+    ...pagerMethods('filteredTags'),
 
     init() {
       const el = document.getElementById('tags-json');
       if (el) this.tags = JSON.parse(el.textContent || '[]').map((dto) => Tag.fromJSON(dto));
       if (typeof lucide !== 'undefined') lucide.createIcons();
+      this.bindPager(['filter']);
     },
 
     filteredTags() {
@@ -58,6 +61,18 @@ document.addEventListener('alpine:init', () => {
       const res = await fetch('/api/v1/tags');
       if (!res.ok) return;
       this.tags = (await res.json()).map((dto) => Tag.fromJSON(dto));
+    },
+
+    isEditing(name) {
+      return this.editing === name;
+    },
+
+    isTagListEmpty() {
+      return this.filteredTags().length === 0;
+    },
+
+    cancelEdit() {
+      this.editing = '';
     },
   }));
 });

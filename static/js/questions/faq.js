@@ -1,4 +1,13 @@
 import { SummaryListItem } from "../model/question.js";
+import { pagerMethods } from "../pagination.js";
+import {
+    activeOutlineClass,
+    isCardView as matchCardView,
+    isTableView as matchTableView,
+    joinDateTime,
+    modalOpenClass,
+    selectionCountLabel,
+} from "../display.js";
 
 const VIEW_MODE_KEY = "solvi.faq.viewMode";
 
@@ -19,6 +28,7 @@ document.addEventListener("alpine:init", () => {
         showDetailModal: false,
         showDeleteModal: false,
         deleting: false,
+        ...pagerMethods("visibleSummaries"),
 
         init() {
             const savedView = localStorage.getItem(VIEW_MODE_KEY);
@@ -43,6 +53,7 @@ document.addEventListener("alpine:init", () => {
                     if (typeof lucide !== "undefined") lucide.createIcons();
                 });
             });
+            this.bindPager(["filter", "selectedTags"]);
         },
 
         applyFAQUpdate(detail) {
@@ -195,5 +206,94 @@ document.addEventListener("alpine:init", () => {
         },
 
         excerpt,
+
+        viewModeTableClass() {
+            return activeOutlineClass(matchTableView(this.viewMode));
+        },
+
+        viewModeCardClass() {
+            return activeOutlineClass(matchCardView(this.viewMode));
+        },
+
+        showTagFilter() {
+            return this.availableTags().length > 0;
+        },
+
+        selectedTagsLabel() {
+            return selectionCountLabel(this.selectedTags.length);
+        },
+
+        isTagSelected(tag) {
+            return this.selectedTags.includes(tag);
+        },
+
+        isTableView() {
+            return matchTableView(this.viewMode);
+        },
+
+        isCardView() {
+            return matchCardView(this.viewMode);
+        },
+
+        itemCreatedAtLabel(item) {
+            return joinDateTime(item.createdDate, item.createdTime);
+        },
+
+        referenceCountLabel(item) {
+            return `${(item.references || []).length}件`;
+        },
+
+        hasItemTags(item) {
+            return Boolean(item.tags && item.tags.length > 0);
+        },
+
+        hasItemReferences(item) {
+            return Boolean(item.references && item.references.length > 0);
+        },
+
+        referencesCardLabel(item) {
+            return `参照 ${item.references.length}件`;
+        },
+
+        showEmptyFaqs() {
+            return this.visibleSummaries().length === 0;
+        },
+
+        detailModalClass() {
+            return modalOpenClass(this.showDetailModal);
+        },
+
+        hasSelectedSummary() {
+            return Boolean(this.selectedSummary);
+        },
+
+        selectedSummaryHeaderLabel() {
+            if (!this.selectedSummary) return "";
+            return `${joinDateTime(
+                this.selectedSummary.createdDate,
+                this.selectedSummary.createdTime,
+            )} に投稿された質問の要約です`;
+        },
+
+        selectedSummaryHasTags() {
+            return Boolean(
+                this.selectedSummary?.tags && this.selectedSummary.tags.length > 0,
+            );
+        },
+
+        selectedSummaryHasReferences() {
+            return Boolean(
+                this.selectedSummary?.references &&
+                    this.selectedSummary.references.length > 0,
+            );
+        },
+
+        deleteModalClass() {
+            return modalOpenClass(this.showDeleteModal);
+        },
+
+        referenceIndexLabel(idx) {
+            return `${idx + 1}. `;
+        },
     }));
 });

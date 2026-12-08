@@ -1,14 +1,31 @@
 import { QuestionListItem } from "../model/question.js";
+import { User } from "../model/user.js";
+import { pagerMethods } from "../pagination.js";
+import {
+    activeOutlineClass,
+    isCardView as matchCardView,
+    isTableView as matchTableView,
+    joinDateTime,
+    selectionCountLabel,
+} from "../display.js";
 
 const VIEW_MODE_KEY = "solvi.home.viewMode";
 const STATUS_OPTIONS = [
     { value: "pending", label: "未対応" },
     { value: "supporting", label: "対応中" },
-    { value: "done", label: "完了" },
+    { value: "done", label: "対応済" },
+    { value: "not_required", label: "対応不要" },
 ];
 
 function statusLabel(s) {
-    return { pending: "未対応", supporting: "対応中", done: "完了" }[s] || s;
+    return (
+        {
+            pending: "未対応",
+            supporting: "対応中",
+            done: "対応済",
+            not_required: "対応不要",
+        }[s] || s
+    );
 }
 
 function statusBadge(s) {
@@ -17,8 +34,19 @@ function statusBadge(s) {
             pending: "badge-ghost",
             supporting: "badge-warning",
             done: "badge-success",
+            not_required: "badge-neutral",
         }[s] || "badge-ghost"
     );
+}
+
+function rowClass(supportStatus) {
+    return supportStatus === "not_required"
+        ? "bg-base-300 hover:bg-base-300/80"
+        : "hover:bg-base-200/60";
+}
+
+function cardClass(supportStatus) {
+    return supportStatus === "not_required" ? "bg-base-300" : "bg-base-100";
 }
 
 function toListItem(dto) {
@@ -29,18 +57,23 @@ function toListItem(dto) {
 document.addEventListener("alpine:init", () => {
     Alpine.data("solviHome", () => ({
         questions: [],
+        currentUser: {},
         filter: "",
         viewMode: "table",
-        sortDir: "due_asc",
+        sortDir: "created.desc",
         selectedDues: [],
         selectedTags: [],
         selectedStatuses: [],
         supportKind: "all",
+        showNotRequired: false,
+        showOnlyMyQuestion: false,
         isSupporter: window.solviIsSupporter === "true",
         isAdmin: window.solviIsAdmin === "true",
         canViewAll: window.solviCanViewAll === "true",
         statusOptions: STATUS_OPTIONS,
         userIconMap: {},
+        resolvedUserIcons: {},
+        ...pagerMethods("visibleQuestions"),
 
         init() {
             const savedView = localStorage.getItem(VIEW_MODE_KEY);
@@ -49,10 +82,16 @@ document.addEventListener("alpine:init", () => {
             }
 
             const el = document.getElementById("questions-json");
+            const uEl = document.getElementById("user-json");
             if (el) {
                 const json = JSON.parse(el.textContent) || [];
                 this.questions = Array.from(json).map((dto) =>
                     QuestionListItem.fromJSON(dto),
+                );
+            }
+            if (uEl) {
+                this.currentUser = User.fromJSON(
+                    JSON.parse(uEl.textContent || "{}"),
                 );
             }
             if (typeof lucide !== "undefined") lucide.createIcons();
@@ -65,14 +104,26 @@ document.addEventListener("alpine:init", () => {
             document.addEventListener("delete-question", (e) => {
                 this.deleteQuestion(e.detail);
             });
+            this.bindPager([
+                "filter",
+                "sortDir",
+                "supportKind",
+                "showNotRequired",
+                "selectedDues",
+                "selectedTags",
+                "selectedStatuses",
+            ]);
         },
 
         upsertQuestion(detail) {
             if (!detail?.uuid) return;
             const idx = this.questions.findIndex((q) => q.uuid === detail.uuid);
-            const item = toListItem(
-                idx >= 0 ? { ...this.questions[idx], ...detail } : detail,
-            );
+            const merged =
+                idx >= 0 ? { ...this.questions[idx], ...detail } : detail;
+            if (!merged.answerDue) {
+                merged.answerDueDate = "";
+            }
+            const item = toListItem(merged);
             if (idx >= 0) {
                 this.questions = [
                     ...this.questions.slice(0, idx),
@@ -103,6 +154,10 @@ document.addEventListener("alpine:init", () => {
             localStorage.setItem(VIEW_MODE_KEY, mode);
         },
 
+        toggleShowOnlyMyQuestion() {
+            this.showOnlyMyQuestion = !this.showOnlyMyQuestion;
+        },
+
         toggleDue(due) {
             if (this.selectedDues.includes(due)) {
                 this.selectedDues = this.selectedDues.filter((t) => t !== due);
@@ -127,11 +182,12 @@ document.addEventListener("alpine:init", () => {
             } else {
                 this.selectedStatuses = [...this.selectedStatuses, status];
             }
+            this.showNotRequired = status === "not_required";
         },
 
         availableDues() {
             const dues = new Set();
-            for (const q of this.questions.sort((a, b) =>
+            for (const q of [...this.questions].sort((a, b) =>
                 this.compareDate("asc", a.answerDue, b.answerDue),
             )) {
                 if (q.answerDueDate === "") continue;
@@ -139,8 +195,10 @@ document.addEventListener("alpine:init", () => {
             }
 
             return Array.from(dues).sort((a, b) => {
-                this.parseYYYYMMDD(a).getTime() -
-                    this.parseYYYYMMDD(b).getTime();
+                return (
+                    this.parseYYYYMMDD(a).getTime() -
+                    this.parseYYYYMMDD(b).getTime()
+                );
             });
         },
 
@@ -163,13 +221,44 @@ document.addEventListener("alpine:init", () => {
         visibleQuestions() {
             let items = [...this.questions];
 
+            if (!this.showNotRequired) {
+                items = items.filter(
+                    (item) => item.supportStatus !== "not_required",
+                );
+            }
+
+            if (this.showOnlyMyQuestion) {
+                console.log(items, this.currentUser);
+                items = items.filter((item) => {
+                    return item.questionUserUUID === this.currentUser.uuid;
+                });
+            }
+
             const keyword = this.filter.trim().toLowerCase();
+            const keywords = keyword.split(",").filter((k) => k);
             if (keyword) {
                 items = items.filter(
                     (item) =>
-                        item.title?.toLowerCase().includes(keyword) ||
-                        (item.tags || []).some((t) =>
-                            t.toLowerCase().includes(keyword),
+                        keywords.some(
+                            (
+                                k, // 件名
+                            ) => item.title?.toLowerCase().includes(k),
+                        ) ||
+                        keywords.some(
+                            (
+                                k, // 従業員名
+                            ) =>
+                                item.questionUserName
+                                    ?.toLowerCase()
+                                    .includes(k),
+                        ) ||
+                        keywords.some(
+                            (
+                                k, // 部署名
+                            ) =>
+                                item.questionUserDepartment
+                                    ?.toLowerCase()
+                                    .includes(k),
                         ),
                 );
             }
@@ -204,9 +293,13 @@ document.addEventListener("alpine:init", () => {
                 const key = this.sortDir.split(".")[0];
                 const order = this.sortDir.split(".")[1];
                 if (key === "due") {
-                    items.sort((a, b) =>
-                        this.compareDate(a.answerDue, b.answerDue),
-                    );
+                    items.sort((a, b) => {
+                        return this.compareDate(
+                            order,
+                            a.answerDue,
+                            b.answerDue,
+                        );
+                    });
                 } else if (key === "created") {
                     items.sort((a, b) =>
                         this.compareDate(order, a.createdAt, b.createdAt),
@@ -218,6 +311,10 @@ document.addEventListener("alpine:init", () => {
         },
 
         compareDate(order = "", a, b) {
+            if (!a && !b) return 0;
+            else if (!a) return 1;
+            else if (!b) return -1;
+
             const aTime = a ? Date.parse(a) : NaN;
             const bTime = b ? Date.parse(b) : NaN;
             const aMissing = Number.isNaN(aTime);
@@ -277,7 +374,120 @@ document.addEventListener("alpine:init", () => {
             return this.userIconMap[uuid];
         },
 
+        async ensureUserIcon(uuid) {
+            const icon = await this.userIcon(uuid);
+            if (icon) {
+                this.resolvedUserIcons[uuid] = icon;
+            }
+        },
+
+        hasUserIcon(uuid) {
+            return Boolean(this.resolvedUserIcons[uuid]);
+        },
+
+        userIconSrc(uuid) {
+            return this.resolvedUserIcons[uuid] || "";
+        },
+
+        viewModeTableClass() {
+            return activeOutlineClass(matchTableView(this.viewMode));
+        },
+
+        viewModeCardClass() {
+            return activeOutlineClass(matchCardView(this.viewMode));
+        },
+
+        selectedDuesLabel() {
+            return selectionCountLabel(this.selectedDues.length);
+        },
+
+        selectedStatusesLabel() {
+            return selectionCountLabel(this.selectedStatuses.length);
+        },
+
+        selectedTagsLabel() {
+            return selectionCountLabel(this.selectedTags.length);
+        },
+
+        isDueSelected(due) {
+            return this.selectedDues.includes(due);
+        },
+
+        isStatusSelected(value) {
+            return this.selectedStatuses.includes(value);
+        },
+
+        isTagSelected(tag) {
+            return this.selectedTags.includes(tag);
+        },
+
+        showTagFilter() {
+            return this.availableTags().length > 0;
+        },
+
+        isTableView() {
+            return matchTableView(this.viewMode);
+        },
+
+        isCardView() {
+            return matchCardView(this.viewMode);
+        },
+
+        isStaff() {
+            return this.isSupporter || this.isAdmin;
+        },
+
+        questionCreatedAtLabel(q) {
+            return joinDateTime(q.createdDate, q.createdTime);
+        },
+
+        openQuestion(q) {
+            location.href = `/questions/${q.uuid}`;
+        },
+
+        questionHref(q) {
+            return `/questions/${q.uuid}`;
+        },
+
+        questionUserNameDisplay(q) {
+            return q.questionUserName || "質問者名";
+        },
+
+        questionDepartmentDisplay(q) {
+            return q.questionUserDepartment || "部署名";
+        },
+
+        isHumanSupportQuestion(q) {
+            return q.isRequireHumanSupport && this.isStaff();
+        },
+
+        hasQuestionTags(q) {
+            return Boolean(q.tags && q.tags.length > 0);
+        },
+
+        showEmptyQuestions() {
+            return this.visibleQuestions().length === 0;
+        },
+
+        questionRowClass(q) {
+            return rowClass(q.supportStatus);
+        },
+
+        questionCardClass(q) {
+            return cardClass(q.supportStatus);
+        },
+
+        questionStatusBadgeClass(q) {
+            return statusBadge(q.supportStatus);
+        },
+
+        questionStatusLabel(q) {
+            return statusLabel(q.supportStatus);
+        },
+
         statusLabel,
         statusBadge,
+        rowClass,
+        cardClass,
     }));
 });
