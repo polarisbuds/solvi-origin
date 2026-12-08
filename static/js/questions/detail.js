@@ -1,3 +1,4 @@
+import { publicPath } from "../path.js";
 import { Question } from "../model/question.js";
 import { User } from "../model/user.js";
 import { modalOpenClass } from "../display.js";
@@ -92,7 +93,7 @@ document.addEventListener("alpine:init", () => {
         },
 
         confirmNewQuestionYes() {
-            window.location.href = "/questions/new";
+            window.location.href = publicPath("/questions/new");
         },
 
         async confirmNewQuestionNo() {
@@ -263,7 +264,7 @@ document.addEventListener("alpine:init", () => {
 
             this.userIconMap[uuid] = (async () => {
                 try {
-                    const res = await fetch(`/api/v1/user/icon/${uuid}`, {
+                    const res = await fetch(publicPath(`/api/v1/user/icon/${uuid}`), {
                         method: "GET",
                     });
                     if (!res.ok) {
@@ -361,7 +362,7 @@ document.addEventListener("alpine:init", () => {
 
             this.deletingItem = true;
             try {
-                const res = await fetch(path, {
+                const res = await fetch(publicPath(path), {
                     method: "DELETE",
                     body: JSON.stringify({ isMyQuestion: this.isMyQuestion }),
                 });
@@ -419,7 +420,7 @@ document.addEventListener("alpine:init", () => {
             this.deletingQuestion = true;
             try {
                 const res = await fetch(
-                    `/api/v1/questions/${this.question.uuid}`,
+                    publicPath(`/api/v1/questions/${this.question.uuid}`),
                     {
                         method: "DELETE",
                     },
@@ -434,7 +435,7 @@ document.addEventListener("alpine:init", () => {
                     });
                     return;
                 }
-                window.location.href = "/";
+                window.location.href = publicPath("/");
             } finally {
                 this.deletingQuestion = false;
             }
@@ -498,7 +499,7 @@ document.addEventListener("alpine:init", () => {
 
         async fetchQuestion() {
             const wasAtBottom = this.chatAtBottom;
-            const res = await fetch(`/api/v1/questions/${this.question.uuid}`);
+            const res = await fetch(publicPath(`/api/v1/questions/${this.question.uuid}`));
             if (!res.ok) return;
             this.question = Question.fromJSON(await res.json());
             this.syncMetaFields();
@@ -510,7 +511,7 @@ document.addEventListener("alpine:init", () => {
             this.savingMeta = true;
             try {
                 const res = await fetch(
-                    `/api/v1/questions/${this.question.uuid}`,
+                    publicPath(`/api/v1/questions/${this.question.uuid}`),
                     {
                         method: "PUT",
                         headers: { "Content-Type": "application/json" },
@@ -653,7 +654,7 @@ document.addEventListener("alpine:init", () => {
 
         async appendContent() {
             const res = await fetch(
-                `/api/v1/questions/${this.question.uuid}/contents`,
+                publicPath(`/api/v1/questions/${this.question.uuid}/contents`),
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -674,7 +675,7 @@ document.addEventListener("alpine:init", () => {
 
         async addAnswer() {
             const res = await fetch(
-                `/api/v1/questions/${this.question.uuid}/answers`,
+                publicPath(`/api/v1/questions/${this.question.uuid}/answers`),
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -698,7 +699,7 @@ document.addEventListener("alpine:init", () => {
 
         async addMemo() {
             const res = await fetch(
-                `/api/v1/questions/${this.question.uuid}/memos`,
+                publicPath(`/api/v1/questions/${this.question.uuid}/memos`),
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -809,7 +810,7 @@ document.addEventListener("alpine:init", () => {
             this.savingRefers = true;
             try {
                 const res = await fetch(
-                    `/api/v1/questions/${this.question.uuid}/refers`,
+                    publicPath(`/api/v1/questions/${this.question.uuid}/refers`),
                     {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },

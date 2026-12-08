@@ -1,3 +1,4 @@
+import { publicPath } from "../path.js";
 import { User } from "../model/user.js";
 import { modalOpenClass } from "../display.js";
 
@@ -51,7 +52,7 @@ document.addEventListener("alpine:init", () => {
         },
 
         async updateUser(user, payload) {
-            const res = await fetch(`/api/v1/management/users/${user.uuid}`, {
+            const res = await fetch(publicPath(`/api/v1/management/users/${user.uuid}`), {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
@@ -214,7 +215,7 @@ document.addEventListener("alpine:init", () => {
             let deleted = false;
             try {
                 const res = await fetch(
-                    `/api/v1/management/users/${user.uuid}`,
+                    publicPath(`/api/v1/management/users/${user.uuid}`),
                     {
                         method: "DELETE",
                     },

@@ -10,7 +10,7 @@
     <p class="mt-2 text-sm text-base-content/60">3秒後にログイン画面へ移動します…</p>
 </div>
 <script>
-setTimeout(() => { location.href = '/login'; }, 3000);
+setTimeout(() => { location.href = '{{publicPath "/login"}}'; }, 3000);
 </script>
 </body>
 </html>

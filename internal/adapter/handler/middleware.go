@@ -20,7 +20,7 @@ func JWTConfig(auditLogger *slog.Logger) echo.MiddlewareFunc {
 		TokenLookup:   "cookie:" + authctx.CookieNameToken,
 		ErrorHandler: func(c *echo.Context, err error) error {
 			auditLogger.Error("jwt-page-error", slog.String("error", err.Error()))
-			return c.Redirect(http.StatusFound, "/login")
+			return c.Redirect(http.StatusFound, config.PublicPath("/login"))
 		},
 	})
 }
@@ -41,7 +41,7 @@ func SupporterOnlyPage(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		claims := authctx.Claims(c)
 		if claims == nil || !claims.IsSupporter {
-			return c.Redirect(http.StatusFound, "/")
+			return c.Redirect(http.StatusFound, config.PublicPath("/"))
 		}
 		return next(c)
 	}
@@ -51,7 +51,7 @@ func AdminOnly(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		claims := authctx.Claims(c)
 		if claims == nil || !claims.IsAdmin {
-			return c.Redirect(http.StatusFound, "/")
+			return c.Redirect(http.StatusFound, config.PublicPath("/"))
 		}
 		return next(c)
 	}

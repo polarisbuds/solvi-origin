@@ -1,0 +1,59 @@
+services:
+    web-builder:
+        container_name: "solvi-web-builder"
+        image: oven/bun:1.2.18
+        working_dir: /src
+        volumes:
+            - .:/src
+        environment:
+            BASE_PATH: /solvi
+            MODE: PRODUCT
+            TZ: Asia/Tokyo
+        command:
+            - sh
+            - -c
+            - |
+                set -e
+                OUT=/src/dist/$$(date +%Y%m%d)/static
+                mkdir -p "$$OUT/js" "$$OUT/css" "$$OUT/vendor"
+                cd /src/frontend
+                bun install
+                JS_BUILD_MODE=obfuscate \
+                JS_IN_DIR=/src/static/js \
+                JS_OUT_DIR="$$OUT/js" \
+                bun run build:js
+                bun run build
+                cp -a /src/static/css/. "$$OUT/css/"
+                cp -a /src/static/vendor/. "$$OUT/vendor/"
+        restart: "no"
+
+    app-builder:
+        container_name: "solvi-app-builder"
+        image: golang:1.27.4
+        working_dir: /src
+        volumes:
+            - .:/src
+        environment:
+            BASE_PATH: /solvi
+            MODE: PRODUCT
+            TZ: Asia/Tokyo
+            CGO_ENABLED: "0"
+            GOOS: linux
+            GOARCH: amd64
+        command:
+            - sh
+            - -c
+            - |
+                set -e
+                OUT=/src/dist/$$(date +%Y%m%d)/bin
+                mkdir -p "$$OUT"
+                go build -o "$$OUT/solvi" ./cmd/app/
+        restart: "no"
+
+    hello:
+        image: hello-world
+        depends_on:
+            app-builder:
+                condition: service_completed_successfully
+            web-builder:
+                condition: service_completed_successfully

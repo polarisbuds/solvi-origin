@@ -1,3 +1,4 @@
+import { publicPath } from "../path.js";
 import { QuestionListItem } from "../model/question.js";
 import { User } from "../model/user.js";
 import { pagerMethods } from "../pagination.js";
@@ -356,7 +357,7 @@ document.addEventListener("alpine:init", () => {
 
             this.userIconMap[uuid] = (async () => {
                 try {
-                    const res = await fetch(`/api/v1/user/icon/${uuid}`, {
+                    const res = await fetch(publicPath(`/api/v1/user/icon/${uuid}`), {
                         method: "GET",
                     });
                     if (!res.ok) {
@@ -442,11 +443,11 @@ document.addEventListener("alpine:init", () => {
         },
 
         openQuestion(q) {
-            location.href = `/questions/${q.uuid}`;
+            location.href = publicPath(`/questions/${q.uuid}`);
         },
 
         questionHref(q) {
-            return `/questions/${q.uuid}`;
+            return publicPath(`/questions/${q.uuid}`);
         },
 
         questionUserNameDisplay(q) {

@@ -7,6 +7,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const frontendDir = join(scriptDir, "..");
 
 const ENTRIES = [
+    "path.js",
     "store.js",
     "notice.js",
     "sse.js",

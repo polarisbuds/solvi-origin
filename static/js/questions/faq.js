@@ -1,3 +1,4 @@
+import { publicPath } from "../path.js";
 import { SummaryListItem } from "../model/question.js";
 import { pagerMethods } from "../pagination.js";
 import {
@@ -178,7 +179,7 @@ document.addEventListener("alpine:init", () => {
             this.deleting = true;
             try {
                 const res = await fetch(
-                    `/api/v1/faqs/${this.selectedSummary.uuid}`,
+                    publicPath(`/api/v1/faqs/${this.selectedSummary.uuid}`),
                     { method: "DELETE" },
                 );
                 if (!res.ok) {

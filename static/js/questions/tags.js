@@ -1,3 +1,4 @@
+import { publicPath } from '../path.js';
 import { Tag } from '../model/tag.js';
 import { pagerMethods } from '../pagination.js';
 
@@ -28,7 +29,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     async saveRename(from) {
-      const res = await fetch('/api/v1/tags', {
+      const res = await fetch(publicPath('/api/v1/tags'), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ from, to: this.editName }),
@@ -44,7 +45,7 @@ document.addEventListener('alpine:init', () => {
 
     async deleteTag(name) {
       if (!confirm(`「${name}」をすべての質問から削除しますか？`)) return;
-      const res = await fetch('/api/v1/tags', {
+      const res = await fetch(publicPath('/api/v1/tags'), {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
@@ -58,7 +59,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     async reload() {
-      const res = await fetch('/api/v1/tags');
+      const res = await fetch(publicPath('/api/v1/tags'));
       if (!res.ok) return;
       this.tags = (await res.json()).map((dto) => Tag.fromJSON(dto));
     },

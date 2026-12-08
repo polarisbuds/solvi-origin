@@ -5,7 +5,7 @@
         <i data-lucide="panel-left" class="h-5 w-5"></i>
     </button>
     <nav class="flex items-center gap-2 text-sm text-base-content/60">
-        <a href="/" class="hover:text-base-content">ホーム</a>
+        <a href="{{publicPath "/"}}" class="hover:text-base-content">ホーム</a>
         {{ if .Breadcrumb }}<i data-lucide="chevron-right" class="h-4 w-4"></i><span
             class="font-medium text-base-content">{{ .Breadcrumb }}</span>{{ end }}
     </nav>
@@ -30,8 +30,8 @@
             </button>
             <ul tabindex="0"
                 class="menu dropdown-content z-50 mt-2 w-52 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
-                <li><a href="/setting"><i data-lucide="user" class="h-4 w-4"></i>プロフィール</a></li>
-                <li><a href="/logout"><i data-lucide="log-out" class="h-4 w-4"></i>ログアウト</a></li>
+                <li><a href="{{publicPath "/setting"}}"><i data-lucide="user" class="h-4 w-4"></i>プロフィール</a></li>
+                <li><a href="{{publicPath "/logout"}}"><i data-lucide="log-out" class="h-4 w-4"></i>ログアウト</a></li>
             </ul>
         </div>
     </div>

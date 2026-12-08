@@ -31,7 +31,7 @@
                             自分の質問のみを表示
                         </label>
                         {{ end }}
-                        <a href="/questions/new" class="btn btn-primary btn-sm shrink-0">
+                        <a href="{{publicPath "/questions/new"}}" class="btn btn-primary btn-sm shrink-0">
                             <i data-lucide="plus" class="h-4 w-4"></i> 質問の投稿
                         </a>
                     </div>
@@ -280,7 +280,7 @@
             </main>
         </div>
     </div>
-    <script type="module" src="/static/js/sse.js"></script>
+    <script type="module" src="{{publicPath "/static/js/sse.js"}}"></script>
 </body>
 
 </html>

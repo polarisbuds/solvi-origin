@@ -1,3 +1,4 @@
+import { publicPath } from "../path.js";
 import { Tag } from "../model/tag.js";
 
 function sortTags(names) {
@@ -48,7 +49,7 @@ export function tagPickerState() {
             };
 
             try {
-                const res = await fetch("/api/v1/tags");
+                const res = await fetch(publicPath("/api/v1/tags"));
                 if (res.ok) {
                     const body = await res.json();
                     if (Array.isArray(body)) {
@@ -63,7 +64,7 @@ export function tagPickerState() {
             }
 
             try {
-                const res = await fetch("/api/v1/questions");
+                const res = await fetch(publicPath("/api/v1/questions"));
                 if (res.ok) {
                     const body = await res.json();
                     if (Array.isArray(body)) {

@@ -1,3 +1,5 @@
+import { publicPath } from "../path.js";
+
 document.addEventListener('alpine:init', () => {
   Alpine.data('solviLogin', () => ({
     method: 'ldap',
@@ -12,7 +14,7 @@ document.addEventListener('alpine:init', () => {
     async doLogin() {
       this.loading = true;
       try {
-        const res = await fetch('/api/v1/login', {
+        const res = await fetch(publicPath('/api/v1/login'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -26,7 +28,7 @@ document.addEventListener('alpine:init', () => {
           window.notice.show({ message: msg.error || 'ログインに失敗しました', type: 'error' });
           return;
         }
-        location.href = '/';
+        location.href = publicPath('/');
       } catch {
         window.notice.show({ message: 'サーバへ接続できませんでした', type: 'error' });
       } finally {

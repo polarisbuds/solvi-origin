@@ -1,3 +1,4 @@
+import { publicPath } from "./path.js";
 import { QuestionListItem } from "./model/question.js";
 import { Question } from "./model/question.js";
 import { User } from "./model/user.js";
@@ -38,7 +39,7 @@ function parseEventDetail(name, data) {
 
 document.addEventListener("DOMContentLoaded", () => {
     if (!window.solviSSEEnabled) return;
-    const es = new EventSource("/sse");
+    const es = new EventSource(publicPath("/sse"));
     SOLVI_SSE_EVENTS.forEach((name) => {
         es.addEventListener(name, (event) => {
             const detail = parseEventDetail(name, event.data);

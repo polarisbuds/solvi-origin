@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"solvi/internal/adapter/handler/authctx"
+	"solvi/internal/shared/config"
 	loguc "solvi/internal/application/usecase/log_usecase"
 	mnguc "solvi/internal/application/usecase/management_usecase"
 	quc "solvi/internal/application/usecase/question_usecase"
@@ -45,16 +46,16 @@ func (h *Handler) baseData(c *echo.Context, active string) map[string]interface{
 	ctx := requestCtx(c)
 	claims := authctx.Claims(c)
 	nav := []NavItem{
-		{Href: "/", Label: navHomeLabel(claims.IsSupporter || claims.IsAdmin), Icon: "message-circle-question", Active: active == "home"},
-		{Href: "/faq", Label: "FAQ", Icon: "book-open", Active: active == "faq"},
-		{Href: "/setting", Label: "プロフィール", Icon: "user", Active: active == "setting"},
+		{Href: config.PublicPath("/"), Label: navHomeLabel(claims.IsSupporter || claims.IsAdmin), Icon: "message-circle-question", Active: active == "home"},
+		{Href: config.PublicPath("/faq"), Label: "FAQ", Icon: "book-open", Active: active == "faq"},
+		{Href: config.PublicPath("/setting"), Label: "プロフィール", Icon: "user", Active: active == "setting"},
 	}
 	if claims.IsSupporter {
-		nav = append(nav, NavItem{Href: "/tags", Label: "タグ", Icon: "tags", Active: active == "tags"})
+		nav = append(nav, NavItem{Href: config.PublicPath("/tags"), Label: "タグ", Icon: "tags", Active: active == "tags"})
 	}
 	if claims.IsAdmin {
-		nav = append(nav, NavItem{Href: "/management/users", Label: "ユーザ管理", Icon: "users", Active: active == "management"})
-		nav = append(nav, NavItem{Href: "/management/logs", Label: "ログ", Icon: "download", Active: active == "management-logs"})
+		nav = append(nav, NavItem{Href: config.PublicPath("/management/users"), Label: "ユーザ管理", Icon: "users", Active: active == "management"})
+		nav = append(nav, NavItem{Href: config.PublicPath("/management/logs"), Label: "ログ", Icon: "download", Active: active == "management-logs"})
 	}
 	user, err := h.deps.Setting.GetProfile(ctx, claims.UserID)
 	if err != nil {

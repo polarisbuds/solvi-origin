@@ -4,12 +4,15 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"solvi/internal/shared/config"
 )
 
 const summaryLimit = 200
 
 func QuestionLink(baseURL, questionUUID string) string {
-	return strings.TrimRight(strings.TrimSpace(baseURL), "/") + "/questions/" + questionUUID
+	origin := strings.TrimRight(strings.TrimSpace(baseURL), "/") + config.GetBasePath()
+	return origin + "/questions/" + questionUUID
 }
 
 func Summarize(content string) string {

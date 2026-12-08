@@ -2,14 +2,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>document.documentElement.setAttribute("data-theme", localStorage.getItem("solvi-theme") || "solvi");</script>
+<script>window.__SOLVI_BASE__ = "{{basePath}}";</script>
 <title>{{if .Title}}{{.Title}}{{else}}Solvi{{end}}</title>
-<link href="/static/css/output.css" rel="stylesheet">
-<link href="/static/css/solvi.css" rel="stylesheet">
-<script src="/static/vendor/lucide.min.js"></script>
-<script type="module" src="/static/js/store.js"></script>
-<script type="module" src="/static/js/notice.js"></script>
+<link href="{{publicPath "/static/css/output.css"}}" rel="stylesheet">
+<link href="{{publicPath "/static/css/solvi.css"}}" rel="stylesheet">
+<script src="{{publicPath "/static/vendor/lucide.min.js"}}"></script>
+<script type="module" src="{{publicPath "/static/js/path.js"}}"></script>
+<script type="module" src="{{publicPath "/static/js/store.js"}}"></script>
+<script type="module" src="{{publicPath "/static/js/notice.js"}}"></script>
 {{if .PageScript}}
-<script type="module" src="{{.PageScript}}"></script>{{end}}
-<script defer src="/static/vendor/alpine.min.js"></script>
-<script src="/static/vendor/alpine.persist.min.js"></script>
+<script type="module" src="{{publicPath .PageScript}}"></script>{{end}}
+<script defer src="{{publicPath "/static/vendor/alpine.min.js"}}"></script>
+<script src="{{publicPath "/static/vendor/alpine.persist.min.js"}}"></script>
 {{end}}

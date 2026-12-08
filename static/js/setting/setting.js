@@ -1,3 +1,4 @@
+import { publicPath } from "../path.js";
 import { User } from "../model/user.js";
 
 document.addEventListener("alpine:init", () => {
@@ -47,7 +48,7 @@ document.addEventListener("alpine:init", () => {
             try {
                 const fd = new FormData();
                 fd.append("icon", file);
-                const res = await fetch("/api/v1/setting/icon", {
+                const res = await fetch(publicPath("/api/v1/setting/icon"), {
                     method: "POST",
                     body: fd,
                 });
@@ -79,7 +80,7 @@ document.addEventListener("alpine:init", () => {
 
             this.loading = true;
             try {
-                const res = await fetch("/api/v1/setting/icon", {
+                const res = await fetch(publicPath("/api/v1/setting/icon"), {
                     method: "DELETE",
                 });
                 if (!res.ok) {

@@ -13,6 +13,7 @@ const (
 	JWT_KEY      = "JWK_KEY"
 	PEPPER       = "PEPPER"
 	MODE_IS      = "MODE"
+	BASE_PATH    = "BASE_PATH"
 	HOST         = "PSQL_HOST"
 	D_PORT       = "PSQL_PORT"
 	USER         = "PSQL_USER"
@@ -194,6 +195,47 @@ func IsProduct() bool {
 	default:
 		return false
 	}
+}
+
+// GetBasePath は本番かつ BASE_PATH があるときの公開パス接頭辞を返す。先頭は /、末尾の / は除く。
+//
+// return:
+//   - string: 例 /solvi。未使用時は空文字
+func GetBasePath() string {
+	if !IsProduct() {
+		return ""
+	}
+	p := strings.TrimSpace(os.Getenv(BASE_PATH))
+	if p == "" || p == "/" {
+		return ""
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return strings.TrimRight(p, "/")
+}
+
+// PublicPath はブラウザ向けパスに GetBasePath を付ける。
+func PublicPath(path string) string {
+	base := GetBasePath()
+	if base == "" {
+		return path
+	}
+	if path == "" || path == "/" {
+		return base + "/"
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return base + path
+}
+
+// CookiePath はトークン Cookie の Path。公開パスが無いときは /。
+func CookiePath() string {
+	if p := GetBasePath(); p != "" {
+		return p
+	}
+	return "/"
 }
 
 // GetPepper はパスワードハッシュ（Argon2 / SHA 補助）用のアプリケーションペッパーを返す。未設定時はプロセスを終了する。

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"solvi/internal/domain/valueobject"
+	"solvi/internal/shared/config"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -18,8 +19,10 @@ func NewEcho(accessLogger, panicLogger *slog.Logger) *echo.Echo {
 
 	tmpl := template.New("")
 	tmpl.Funcs(template.FuncMap{
-		"dict":   MakeMapFunc,
-		"themes": ThemeOptions,
+		"dict":       MakeMapFunc,
+		"themes":     ThemeOptions,
+		"publicPath": config.PublicPath,
+		"basePath":   config.GetBasePath,
 	})
 
 	err := filepath.Walk("templates", func(path string, info os.FileInfo, err error) error {

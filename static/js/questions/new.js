@@ -1,3 +1,4 @@
+import { publicPath } from "../path.js";
 import { Question } from "../model/question.js";
 import { tagPickerState } from "./tag_picker.js";
 
@@ -37,7 +38,7 @@ document.addEventListener("alpine:init", () => {
         async submit() {
             this.loading = true;
             try {
-                const res = await fetch("/api/v1/questions", {
+                const res = await fetch(publicPath("/api/v1/questions"), {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -59,7 +60,7 @@ document.addEventListener("alpine:init", () => {
                     return;
                 }
                 const detail = Question.fromJSON(await res.json());
-                location.href = `/questions/${detail.uuid}`;
+                location.href = publicPath(`/questions/${detail.uuid}`);
             } catch {
                 window.notice.show({
                     message: "サーバへ接続できませんでした",

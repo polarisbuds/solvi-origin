@@ -234,7 +234,7 @@
         <div class="modal-backdrop bg-opacity-100" @click="closeDetail()"></div>
     </div>
 
-    <script type="module" src="/static/js/sse.js"></script>
+    <script type="module" src="{{publicPath "/static/js/sse.js"}}"></script>
     <div class="modal backdrop-blur-sm" :class="deleteModalClass()">
         <div class="modal-box rounded-2xl shadow-2xl max-w-lg">
             <h3 class="text-lg font-bold">FAQを削除</h3>

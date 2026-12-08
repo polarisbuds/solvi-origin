@@ -1,3 +1,4 @@
+import { publicPath } from '../path.js';
 import { modalOpenClass } from '../display.js';
 
 document.addEventListener('alpine:init', () => {
@@ -53,7 +54,7 @@ document.addEventListener('alpine:init', () => {
       this.openPreparingModal('all');
       this.issuing = true;
       try {
-        const res = await fetch('/api/v1/log/download/all', { method: 'POST' });
+        const res = await fetch(publicPath('/api/v1/log/download/all'), { method: 'POST' });
         if (!res.ok) {
           const msg = await this.parseError(res);
           window.notice.show({ message: msg, type: 'error' });
@@ -80,7 +81,7 @@ document.addEventListener('alpine:init', () => {
       this.issuing = true;
       try {
         const res = await fetch(
-          `/api/v1/log/download/date?date=${encodeURIComponent(this.selectedDate)}`,
+          publicPath(`/api/v1/log/download/date?date=${encodeURIComponent(this.selectedDate)}`),
           { method: 'POST' },
         );
         if (!res.ok) {
@@ -111,7 +112,7 @@ document.addEventListener('alpine:init', () => {
 
     resolveDownloadUrl() {
       if (!this.downloadKey) return '';
-      return `/api/v1/log/download/${encodeURIComponent(this.downloadKey)}`;
+      return publicPath(`/api/v1/log/download/${encodeURIComponent(this.downloadKey)}`);
     },
 
     saveZip() {
