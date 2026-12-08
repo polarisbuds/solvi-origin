@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"solvi/internal/adapter/handler/authctx"
+	"solvi/internal/domain/valueobject"
 
 	"github.com/labstack/echo/v5"
 )
@@ -24,5 +25,10 @@ func (h *Handler) QuestionDetailPage(c *echo.Context) error {
 	data["QuestionJSON"] = mustJSON(c, detail)
 	data["UserJSON"] = mustJSON(c, data["User"])
 	logPageDebug(ctx, op, "ページ描画", append(pageAttrs(c), slog.String("question_uuid", uuid))...)
+
+	if err := h.deps.Session.PageTransition(ctx, claims.UUID, valueobject.Question.Name(), &uuid); err != nil {
+		logPageError(ctx, op, "セッション書き込み失敗", err, slog.String("user_uuid", claims.UUID), slog.String("question_uuid", uuid))
+	}
+
 	return c.Render(http.StatusOK, "question_detail.html", data)
 }

@@ -1,7 +1,10 @@
 package page
 
 import (
+	"log/slog"
 	"net/http"
+	"solvi/internal/adapter/handler/authctx"
+	"solvi/internal/domain/valueobject"
 
 	"github.com/labstack/echo/v5"
 )
@@ -12,5 +15,10 @@ func (h *Handler) QuestionNewPage(c *echo.Context) error {
 	data := h.baseData(c, "new")
 	data["isHumanSupportRequired"] = true
 	logPageDebug(ctx, op, "ページ描画", pageAttrs(c)...)
+
+	claims := authctx.Claims(c)
+	if err := h.deps.Session.PageTransition(ctx, claims.UUID, valueobject.NewQuestion.Name(), nil); err != nil {
+		logPageError(ctx, op, "セッション書き込み失敗", err, slog.String("user_uuid", claims.UUID))
+	}
 	return c.Render(http.StatusOK, "question_new.html", data)
 }

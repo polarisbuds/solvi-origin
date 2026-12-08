@@ -52,6 +52,25 @@ services:
             ]
         volumes:
             - dynamodb_data:/home/dynamodblocal/data
+    redis:
+        container_name: "solvi-redis"
+        build:
+            context: .
+            dockerfile: docker/database/redis/Dockerfile
+        ports:
+            - "6379:6379"
+        command:
+            [
+                "redis-server",
+                "--bind",
+                "0.0.0.0",
+                "--protected-mode",
+                "no",
+                "--requirepass",
+                "${AWS_REDIS_PASSWORD:-password}",
+            ]
+        volumes:
+            - redis_data:/data
 
 volumes:
     go_modules:
@@ -60,3 +79,5 @@ volumes:
         name: solvi-postgresql-volume
     dynamodb_data:
         name: solvi-dynamodb-volume
+    redis_data:
+        name: solvi-redis-volume

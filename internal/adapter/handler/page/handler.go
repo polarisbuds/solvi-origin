@@ -9,6 +9,7 @@ import (
 	loguc "solvi/internal/application/usecase/log_usecase"
 	mnguc "solvi/internal/application/usecase/management_usecase"
 	quc "solvi/internal/application/usecase/question_usecase"
+	sessuc "solvi/internal/application/usecase/redis_usecase"
 	setuc "solvi/internal/application/usecase/setting_usecase"
 	taguc "solvi/internal/application/usecase/tag_usecase"
 
@@ -28,6 +29,7 @@ type Deps struct {
 	Management *mnguc.ManagementUsecase
 	Tag        *taguc.TagUsecase
 	Log        *loguc.LogUsecase
+	Session    *sessuc.UserSessionUsecase
 }
 
 type Handler struct {
@@ -64,6 +66,7 @@ func (h *Handler) baseData(c *echo.Context, active string) map[string]interface{
 		"IsSupporter": claims.IsSupporter,
 		"IsAdmin":     claims.IsAdmin,
 		"CanViewAll":  claims.IsSupporter || claims.IsAdmin,
+		"IsAIEnable":  false,
 	}
 }
 
