@@ -45,4 +45,12 @@ document.addEventListener("DOMContentLoaded", () => {
             document.dispatchEvent(new CustomEvent(name, { detail }));
         });
     });
+
+    const close = () => {
+        es.close();
+    };
+    window.addEventListener("pagehide", close, { once: true });
+    window.addEventListener("pageshow", (e) => {
+        if (e.persisted) close();
+    });
 });

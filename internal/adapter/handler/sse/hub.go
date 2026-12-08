@@ -21,10 +21,18 @@ func (c *Client) canViewAll() bool {
 	return c.IsSupporter || c.IsAdmin
 }
 
+type clientMatcher func(*Client) bool
+
+type broadcastRequest struct {
+	ev      Event
+	matches clientMatcher
+}
+
 type Hub struct {
 	clients    map[*Client]struct{}
 	register   chan *Client
 	unregister chan *Client
+	broadcast  chan broadcastRequest
 }
 
 func NewHub() *Hub {
@@ -32,6 +40,7 @@ func NewHub() *Hub {
 		clients:    make(map[*Client]struct{}),
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
+		broadcast:  make(chan broadcastRequest),
 	}
 }
 
@@ -45,8 +54,27 @@ func (h *Hub) Run() {
 				close(c.Send)
 				delete(h.clients, c)
 			}
+		case req := <-h.broadcast:
+			h.deliver(req.ev, req.matches)
 		}
 	}
+}
+
+func (h *Hub) deliver(ev Event, matches clientMatcher) {
+	for c := range h.clients {
+		if !matches(c) {
+			continue
+		}
+		select {
+		case c.Send <- ev:
+		default:
+			// client buffer full: drop event; unregister closes the channel
+		}
+	}
+}
+
+func (h *Hub) enqueueBroadcast(ev Event, matches clientMatcher) {
+	h.broadcast <- broadcastRequest{ev: ev, matches: matches}
 }
 
 func (h *Hub) RunSSE() {
@@ -54,7 +82,10 @@ func (h *Hub) RunSSE() {
 		tick := time.NewTicker(time.Second)
 		loc, _ := time.LoadLocation("Asia/Tokyo")
 		for t := range tick.C {
-			h.broadcastAll(Event{Event: "time-tick", Data: t.In(loc).Format(time.RFC3339)})
+			h.enqueueBroadcast(
+				Event{Event: "time-tick", Data: t.In(loc).Format(time.RFC3339)},
+				func(*Client) bool { return true },
+			)
 		}
 	}()
 }
@@ -62,52 +93,28 @@ func (h *Hub) RunSSE() {
 func (h *Hub) Register(c *Client)   { h.register <- c }
 func (h *Hub) Unregister(c *Client) { h.unregister <- c }
 
-func (h *Hub) broadcastAll(ev Event) {
-	for c := range h.clients {
-		h.send(c, ev)
-	}
-}
-
-func (h *Hub) send(c *Client, ev Event) {
-	select {
-	case c.Send <- ev:
-	default:
-		close(c.Send)
-		delete(h.clients, c)
-	}
-}
-
 func (h *Hub) SendToSupporters(event string, payload interface{}) {
 	data, _ := json.Marshal(payload)
 	ev := Event{Event: event, Data: string(data)}
-	for c := range h.clients {
-		if c.canViewAll() {
-			h.send(c, ev)
-		}
-	}
+	h.enqueueBroadcast(ev, func(c *Client) bool { return c.canViewAll() })
 }
 
 func (h *Hub) SendToQuestion(event string, payload interface{}, questionUserID uint) {
 	data, _ := json.Marshal(payload)
 	ev := Event{Event: event, Data: string(data)}
-	for c := range h.clients {
-		if c.canViewAll() || c.UserID == questionUserID {
-			h.send(c, ev)
-		}
-	}
+	h.enqueueBroadcast(ev, func(c *Client) bool {
+		return c.canViewAll() || c.UserID == questionUserID
+	})
 }
 
 func (h *Hub) SendMemo(event string, payload interface{}) {
 	data, _ := json.Marshal(payload)
 	ev := Event{Event: event, Data: string(data)}
-	for c := range h.clients {
-		if c.canViewAll() {
-			h.send(c, ev)
-		}
-	}
+	h.enqueueBroadcast(ev, func(c *Client) bool { return c.canViewAll() })
 }
 
 func (h *Hub) SendToAll(event string, payload interface{}) {
 	data, _ := json.Marshal(payload)
-	h.broadcastAll(Event{Event: event, Data: string(data)})
+	ev := Event{Event: event, Data: string(data)}
+	h.enqueueBroadcast(ev, func(*Client) bool { return true })
 }
