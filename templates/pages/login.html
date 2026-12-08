@@ -27,12 +27,13 @@
                 </label>
                 <label class="form-control w-full">
                     <span class="label-text">メールアドレス</span>
-                    <input type="email" class="input input-bordered w-full" x-model="email" autocomplete="username">
+                    <input type="email" class="input input-bordered w-full placeholder-base-content/60" x-model="email"
+                        placeholder="example@cap-net.co.jp" autocomplete="username">
                 </label>
                 <label class="form-control w-full">
                     <span class="label-text">パスワード</span>
-                    <input type="password" class="input input-bordered w-full" x-model="password" required
-                        autocomplete="current-password">
+                    <input type="password" class="input input-bordered w-full placeholder-base-content/60"
+                        x-model="password" required autocomplete="current-password">
                 </label>
                 <button type="submit" class="btn btn-primary w-full" :disabled="loading">
                     <span x-show="!loading">ログイン</span>

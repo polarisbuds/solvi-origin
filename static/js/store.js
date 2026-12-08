@@ -14,12 +14,16 @@ document.addEventListener("alpine:init", () => {
     Alpine.store("ui", {
         sidebarOpen: Alpine.$persist(true).as("ui.sidebar_open"),
         theme: currentTheme(),
+        metaPanelOpen: Alpine.$persist(true).as("ui.metapanel_open"),
         toggleSidebar() {
             this.sidebarOpen = !this.sidebarOpen;
         },
         setTheme(theme) {
             this.theme = theme;
             applyTheme(theme);
+        },
+        toggleMetaPanel() {
+            this.metaPanelOpen = !this.metaPanelOpen;
         },
     });
 });

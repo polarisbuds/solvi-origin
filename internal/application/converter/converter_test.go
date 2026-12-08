@@ -146,39 +146,25 @@ func TestUserEntityToOutput_Branches(t *testing.T) {
 			IsAdmin:        false,
 		}
 		out := converter.UserEntityToOutput(user)
-		if out.Icon != "" || out.IconBase64 != "" || out.Name != "Carol" || !out.IsSupporter || out.IsAdmin {
+		if out.Icon != "" || string(out.IconBase64) != "" || out.Name != "Carol" || !out.IsSupporter || out.IsAdmin {
 			t.Fatalf("unexpected user output: %+v", out)
 		}
 	})
 
-	testCases := []struct {
-		filename   string
-		expectedIn string
-	}{
-		{"avatar.jpg", "data:image/jpeg;base64,"},
-		{"avatar.jpeg", "data:image/jpeg;base64,"},
-		{"avatar.png", "data:image/png;base64,"},
-		{"avatar.webp", "data:image/webp;base64,"},
-		{"avatar.svg", "data:image/svg+xml;base64,"},
-		{"avatar.bin", "data:application/octet-stream;base64,"},
-	}
-
-	for _, tc := range testCases {
-		t.Run("icon mime "+tc.filename, func(t *testing.T) {
-			fname := tc.filename
-			user := &entity.User{
-				UUID:     uUUID,
-				Name:     "Test",
-				Icon:     &fname,
-				IconBlob: []byte("sample"),
-			}
-			out := converter.UserEntityToOutput(user)
-			if out.Icon != fname {
-				t.Fatalf("expected icon %s, got %s", fname, out.Icon)
-			}
-			if !strings.HasPrefix(string(out.IconBase64), tc.expectedIn) {
-				t.Fatalf("expected prefix %s in %s", tc.expectedIn, out.IconBase64)
-			}
-		})
-	}
+	t.Run("icon data url is always png", func(t *testing.T) {
+		fname := "avatar.jpg"
+		user := &entity.User{
+			UUID:     uUUID,
+			Name:     "Test",
+			Icon:     &fname,
+			IconBlob: []byte("sample"),
+		}
+		out := converter.UserEntityToOutput(user)
+		if out.Icon != fname {
+			t.Fatalf("expected icon %s, got %s", fname, out.Icon)
+		}
+		if !strings.HasPrefix(string(out.IconBase64), "data:image/png;base64,") {
+			t.Fatalf("expected png data url, got %s", out.IconBase64)
+		}
+	})
 }

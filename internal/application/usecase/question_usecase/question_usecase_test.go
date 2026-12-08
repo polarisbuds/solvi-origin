@@ -502,6 +502,7 @@ func TestGet_AdminCanViewOthers(t *testing.T) {
 	qRepo.EXPECT().GetByUUID(gomock.Any(), gomock.Any()).Return(&entity.Question{
 		UUID: qid, QuestionUserID: 99, Title: "secret",
 	}, nil)
+	uRepo.EXPECT().GetIcon(gomock.Any()).Return(nil, nil)
 
 	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
 	out, err := uc.Get(context.Background(), 10, false, true, qid.String())
@@ -622,6 +623,24 @@ func TestAddRefers_RejectsPartialRow(t *testing.T) {
 	}
 }
 
+func TestAddRefers_RejectsInvalidURL(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	qRepo := repomock.NewMockQuestionRepository(ctrl)
+	uRepo := repomock.NewMockUserRepository(ctrl)
+
+	qid := uuid.New()
+	q := &entity.Question{UUID: qid, SupportStatus: valueobject.SupportStatusSupporting}
+	qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil)
+
+	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
+	err := uc.AddRefers(context.Background(), 10, qid.String(), []outputmodel.ReferOutput{
+		{Name: "x", URL: "javascript:alert(1)"},
+	})
+	if err == nil {
+		t.Fatal("expected error for javascript URL")
+	}
+}
+
 func TestAddRefers_RejectsEmptyPayload(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	qRepo := repomock.NewMockQuestionRepository(ctrl)
@@ -674,6 +693,7 @@ func TestGet_OwnerSuccessAndIncludesMemosForSupporter(t *testing.T) {
 		},
 	}
 	qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil).Times(2)
+	uRepo.EXPECT().GetIcon(gomock.Any()).Return(nil, nil).Times(2)
 
 	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
 	outOwner, err := uc.Get(context.Background(), 5, false, false, qid.String())
@@ -731,6 +751,7 @@ func TestAddAnswer_UpdatesStatusFromPending(t *testing.T) {
 		Model:         gorm.Model{ID: 3},
 		UUID:          qid,
 		SupportStatus: valueobject.SupportStatusPending,
+		Answers:       []entity.QuestionAnswer{{Content: "existing"}},
 	}
 	qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil)
 	qRepo.EXPECT().AddAnswer(gomock.Any(), gomock.Any()).Return(nil)
@@ -743,7 +764,7 @@ func TestAddAnswer_UpdatesStatusFromPending(t *testing.T) {
 	})
 
 	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
-	if err := uc.AddAnswer(context.Background(), 1, qid.String(), "ans", []outputmodel.ReferOutput{{Name: "ref", URL: "http://example.com"}}); err != nil {
+	if err := uc.AddAnswer(context.Background(), true, 1, qid.String(), "ans", []outputmodel.ReferOutput{{Name: "ref", URL: "http://example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -758,12 +779,13 @@ func TestAddAnswer_RetainsExistingNonPendingStatus(t *testing.T) {
 		Model:         gorm.Model{ID: 3},
 		UUID:          qid,
 		SupportStatus: valueobject.SupportStatusSupporting,
+		Answers:       []entity.QuestionAnswer{{Content: "existing"}},
 	}
 	qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil)
 	qRepo.EXPECT().AddAnswer(gomock.Any(), gomock.Any()).Return(nil)
 
 	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
-	if err := uc.AddAnswer(context.Background(), 1, qid.String(), "ans", nil); err != nil {
+	if err := uc.AddAnswer(context.Background(), true, 1, qid.String(), "ans", nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -885,15 +907,10 @@ func TestUpdate_ValidationAndTags(t *testing.T) {
 			UUID:   qid,
 			Refers: []entity.QuestionRefer{{UUID: uuid.New(), Name: "r"}},
 		}
-		qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil).Times(2)
+		qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil)
 
 		uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
 		doneStatus := "done"
-		summaryMissingRef := &quc.QuestionSummaryInput{Content: "c", Answer: "a", ReferUUIDs: nil}
-		if err := uc.Update(context.Background(), 1, true, false, qid.String(), nil, &doneStatus, nil, nil, nil, false, summaryMissingRef); err == nil {
-			t.Fatal("expected error for missing refer selection")
-		}
-
 		summaryEmptyText := &quc.QuestionSummaryInput{Content: " ", Answer: "a"}
 		if err := uc.Update(context.Background(), 1, true, false, qid.String(), nil, &doneStatus, nil, nil, nil, false, summaryEmptyText); err == nil {
 			t.Fatal("expected error for empty summary body")
@@ -1081,5 +1098,113 @@ func TestDeleteSummary_AllowsAdmin(t *testing.T) {
 	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
 	if err := uc.DeleteSummary(context.Background(), true, summaryUUID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestUpdate_SetNotRequiredClearsDueAndDeletesSummary(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	qRepo := repomock.NewMockQuestionRepository(ctrl)
+	uRepo := repomock.NewMockUserRepository(ctrl)
+
+	qid := uuid.New()
+	summaryUUID := uuid.New()
+	due := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
+	q := &entity.Question{
+		Model: gorm.Model{ID: 1}, UUID: qid, Title: "title", QuestionUserID: 5,
+		SupportStatus: valueobject.SupportStatusSupporting,
+		AnswerDue:     &due,
+		Summary:       &entity.QuestionSummary{UUID: summaryUUID},
+	}
+	qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil)
+	qRepo.EXPECT().SoftDeleteSummaryByUUID(gomock.Any(), summaryUUID.String()).Return(nil)
+	qRepo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, updated *entity.Question) error {
+		if updated.SupportStatus != valueobject.SupportStatusNotRequired {
+			t.Fatalf("status=%v", updated.SupportStatus)
+		}
+		if updated.AnswerDue != nil {
+			t.Fatalf("due=%v", updated.AnswerDue)
+		}
+		return nil
+	})
+
+	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
+	status := "not_required"
+	if err := uc.Update(context.Background(), 1, true, true, qid.String(), nil, &status, nil, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpdate_SetNotRequiredRejectsCompanionFields(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	qRepo := repomock.NewMockQuestionRepository(ctrl)
+	uRepo := repomock.NewMockUserRepository(ctrl)
+
+	qid := uuid.New()
+	q := &entity.Question{
+		Model: gorm.Model{ID: 1}, UUID: qid, Title: "title", QuestionUserID: 5,
+		SupportStatus: valueobject.SupportStatusSupporting,
+	}
+	qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil)
+
+	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
+	status := "not_required"
+	title := "changed"
+	if err := uc.Update(context.Background(), 1, true, true, qid.String(), &title, &status, nil, nil, nil, false, nil); err == nil {
+		t.Fatal("expected error when title is sent with not_required")
+	}
+}
+
+func TestUpdate_AlreadyNotRequiredRejectsNonStatusUpdate(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	qRepo := repomock.NewMockQuestionRepository(ctrl)
+	uRepo := repomock.NewMockUserRepository(ctrl)
+
+	qid := uuid.New()
+	q := &entity.Question{
+		Model: gorm.Model{ID: 1}, UUID: qid, Title: "title", QuestionUserID: 5,
+		SupportStatus: valueobject.SupportStatusNotRequired,
+	}
+	qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil)
+
+	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
+	title := "changed"
+	if err := uc.Update(context.Background(), 1, true, true, qid.String(), &title, nil, nil, nil, nil, false, nil); err == nil {
+		t.Fatal("expected error when updating title on not_required question")
+	}
+}
+
+func TestAppendContent_RejectsNotRequired(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	qRepo := repomock.NewMockQuestionRepository(ctrl)
+	uRepo := repomock.NewMockUserRepository(ctrl)
+
+	qid := uuid.New()
+	q := &entity.Question{
+		Model: gorm.Model{ID: 1}, UUID: qid, QuestionUserID: 5,
+		SupportStatus: valueobject.SupportStatusNotRequired,
+	}
+	qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil)
+
+	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
+	if err := uc.AppendContent(context.Background(), 5, qid.String(), "追加"); err == nil {
+		t.Fatal("expected error when appending to not_required question")
+	}
+}
+
+func TestAddAnswer_RejectsNotRequired(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	qRepo := repomock.NewMockQuestionRepository(ctrl)
+	uRepo := repomock.NewMockUserRepository(ctrl)
+
+	qid := uuid.New()
+	q := &entity.Question{
+		Model: gorm.Model{ID: 1}, UUID: qid, QuestionUserID: 5,
+		SupportStatus: valueobject.SupportStatusNotRequired,
+	}
+	qRepo.EXPECT().GetByUUID(gomock.Any(), qid.String()).Return(q, nil)
+
+	uc := quc.NewQuestionUsecase(qRepo, uRepo, nil, nil)
+	if err := uc.AddAnswer(context.Background(), true, 1, qid.String(), "回答", nil); err == nil {
+		t.Fatal("expected error when answering not_required question")
 	}
 }

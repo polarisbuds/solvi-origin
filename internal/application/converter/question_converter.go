@@ -1,6 +1,9 @@
 package converter
 
 import (
+	"encoding/base64"
+	"fmt"
+	"html/template"
 	outputmodel "solvi/internal/application/model/output_model"
 	"solvi/internal/domain/entity"
 	"time"
@@ -47,6 +50,14 @@ func QuestionEntityToDetail(q *entity.Question, includeMemos bool) outputmodel.Q
 	if q.AnswerDue != nil {
 		due = q.AnswerDue.Format(time.RFC3339)
 	}
+
+	var base64Icon string
+	qUser := q.QuestionUser
+	if qUser.Icon != nil && *qUser.Icon != "" && qUser.IconBlob != nil && len(qUser.IconBlob) > 0 {
+		base64IconString := base64.StdEncoding.EncodeToString(qUser.IconBlob)
+		base64Icon = fmt.Sprintf("%s,%s", iconPNGDataURLPrefix, base64IconString)
+	}
+
 	out := outputmodel.QuestionDetailOutput{
 		UUID:                   q.UUID.String(),
 		Title:                  q.Title,
@@ -57,32 +68,48 @@ func QuestionEntityToDetail(q *entity.Question, includeMemos bool) outputmodel.Q
 		QuestionUserID:         q.QuestionUserID,
 		QuestionUserName:       q.QuestionUser.Name,
 		QuestionUserDepartment: q.QuestionUser.DepartmentName,
+		QuestionUserIconBase64: template.URL(base64Icon),
 		Tags:                   tags,
 		Contents:               make([]outputmodel.TimelineOutput, 0, len(q.Contents)),
 		Answers:                make([]outputmodel.TimelineOutput, 0, len(q.Answers)),
 		Refers:                 make([]outputmodel.ReferOutput, 0, len(q.Refers)),
+		CreatedAt:              q.CreatedAt.Format(time.RFC3339),
+		CreatedDate:            q.CreatedAt.Format("2006/01/02"),
+		CreatedTime:            q.CreatedAt.Format("15:04:05"),
 	}
 	for _, c := range q.Contents {
 		out.Contents = append(out.Contents, outputmodel.TimelineOutput{
-			UUID: c.UUID.String(), Content: c.Content,
-			UserUUID: c.QuestionUser.UUID.String(), UserName: c.QuestionUser.Name,
-			CreatedAt: c.CreatedAt.Format(time.RFC3339),
+			UUID:        c.UUID.String(),
+			Content:     c.Content,
+			UserUUID:    c.QuestionUser.UUID.String(),
+			UserName:    c.QuestionUser.Name,
+			IsSupporter: c.QuestionUser.IsSupporter,
+			IsAdmin:     c.QuestionUser.IsAdmin,
+			CreatedAt:   c.CreatedAt.Format(time.RFC3339),
 		})
 	}
 	for _, a := range q.Answers {
 		out.Answers = append(out.Answers, outputmodel.TimelineOutput{
-			UUID: a.UUID.String(), Content: a.Content,
-			UserUUID: a.AnswerUser.UUID.String(), UserName: a.AnswerUser.Name,
-			CreatedAt: a.CreatedAt.Format(time.RFC3339),
+			UUID:        a.UUID.String(),
+			Content:     a.Content,
+			UserUUID:    a.AnswerUser.UUID.String(),
+			UserName:    a.AnswerUser.Name,
+			IsSupporter: a.AnswerUser.IsSupporter,
+			IsAdmin:     a.AnswerUser.IsAdmin,
+			CreatedAt:   a.CreatedAt.Format(time.RFC3339),
 		})
 	}
 	if includeMemos {
 		out.Memos = make([]outputmodel.TimelineOutput, 0, len(q.Memos))
 		for _, m := range q.Memos {
 			out.Memos = append(out.Memos, outputmodel.TimelineOutput{
-				UUID: m.UUID.String(), Content: m.Content,
-				UserUUID: m.MemoUser.UUID.String(), UserName: m.MemoUser.Name,
-				CreatedAt: m.CreatedAt.Format(time.RFC3339),
+				UUID:        m.UUID.String(),
+				Content:     m.Content,
+				UserUUID:    m.MemoUser.UUID.String(),
+				UserName:    m.MemoUser.Name,
+				CreatedAt:   m.CreatedAt.Format(time.RFC3339),
+				IsSupporter: m.MemoUser.IsSupporter,
+				IsAdmin:     m.MemoUser.IsAdmin,
 			})
 		}
 	}

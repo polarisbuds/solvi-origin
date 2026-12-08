@@ -4,12 +4,16 @@ export class Timeline {
         content = "",
         userUuid = "",
         userName = "",
+        isSupporter = false,
+        isAdmin = false,
         createdAt = "",
     } = {}) {
         this.uuid = uuid;
         this.content = content;
         this.userUuid = userUuid;
         this.userName = userName;
+        this.isSupporter = isSupporter;
+        this.isAdmin = isAdmin;
         this.createdAt = createdAt;
     }
 
@@ -20,6 +24,8 @@ export class Timeline {
             content: dto.content ?? "",
             userUuid: dto.userUuid ?? "",
             userName: dto.userName ?? "",
+            isSupporter: dto.isSupporter ?? "",
+            isAdmin: dto.isAdmin ?? "",
             createdAt: dto.createdAt ?? "",
         });
     }
@@ -200,7 +206,7 @@ export class Question {
         supportStatus = "",
         isRequireHumanSupport = false,
         answerDue = "",
-        questionUserUuid = "",
+        questionUserUUID = "",
         questionUserName = "",
         questionUserDepartment = "",
         tags = [],
@@ -209,13 +215,16 @@ export class Question {
         memos = [],
         refers = [],
         summary = null,
+        createdAt = "",
+        createdDate = "",
+        createdTime = "",
     } = {}) {
         this.uuid = uuid;
         this.title = title;
         this.supportStatus = supportStatus;
         this.isRequireHumanSupport = isRequireHumanSupport;
         this.answerDue = answerDue;
-        this.questionUserUuid = questionUserUuid;
+        this.questionUserUUID = questionUserUUID;
         this.questionUserName = questionUserName;
         this.questionUserDepartment = questionUserDepartment;
         this.tags = tags;
@@ -224,6 +233,9 @@ export class Question {
         this.memos = memos;
         this.refers = refers;
         this.summary = summary;
+        this.createdAt = createdAt;
+        this.createdDate = createdDate;
+        this.createdTime = createdTime;
     }
 
     static fromJSON(dto) {
@@ -235,7 +247,7 @@ export class Question {
             // TODO: AI機能実装後に修正
             isRequireHumanSupport: Boolean(dto.isRequireHumanSupport),
             answerDue: dto.answerDue ?? "",
-            questionUserUuid: dto.questionUserUuid ?? "",
+            questionUserUUID: dto.questionUserUUID ?? "",
             questionUserName: dto.questionUserName ?? "",
             questionUserDepartment: dto.questionUserDepartment ?? "",
             tags: Array.isArray(dto.tags) ? dto.tags.slice() : [],
@@ -246,6 +258,9 @@ export class Question {
             memos: (dto.memos || []).map((item) => Timeline.fromJSON(item)),
             refers: (dto.refers || []).map((item) => Refer.fromJSON(item)),
             summary: QuestionSummary.fromJSON(dto.summary),
+            createdAt: dto.createdAt ?? "",
+            createdDate: dto.createdDate ?? "",
+            createdTime: dto.createdTime ?? "",
         });
     }
 }

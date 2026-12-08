@@ -18,6 +18,18 @@ export function tagPickerState() {
             return false;
         },
 
+        isTagSelected(tag) {
+            return this.selectedTags.includes(tag);
+        },
+
+        hasFilteredTags() {
+            return this.filteredTagOptions().length > 0;
+        },
+
+        isAddTagDisabled() {
+            return !this.newTagName.trim() || this.tagPickerDisabled();
+        },
+
         includeAvailableTags(names) {
             const set = new Set(this.availableTags);
             for (const name of names || []) {

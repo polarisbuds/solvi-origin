@@ -1,9 +1,17 @@
 import { Question } from "../model/question.js";
 import { User } from "../model/user.js";
+import { modalOpenClass } from "../display.js";
 import { tagPickerState } from "./tag_picker.js";
 
 function statusLabel(s) {
-    return { pending: "未対応", supporting: "対応中", done: "完了" }[s] || s;
+    return (
+        {
+            pending: "未対応",
+            supporting: "対応中",
+            done: "完了",
+            not_required: "対応不要",
+        }[s] || s
+    );
 }
 
 function statusBadge(s) {
@@ -12,6 +20,7 @@ function statusBadge(s) {
             pending: "badge-ghost",
             supporting: "badge-warning",
             done: "badge-success",
+            not_required: "badge-neutral",
         }[s] || "badge-ghost"
     );
 }
@@ -23,7 +32,7 @@ document.addEventListener("alpine:init", () => {
         currentUser: {},
         isSupporter: window.solviIsSupporter === "true",
         isAdmin: window.solviIsAdmin === "true",
-        isMyselfQuestion: false,
+        isMyQuestion: false,
         canViewAll: window.solviCanViewAll === "true",
         composerText: "",
         editTitle: "",
@@ -35,6 +44,10 @@ document.addEventListener("alpine:init", () => {
         chatAtBottom: true,
         lastTimelineCount: 0,
         userIconMap: {},
+        resolvedUserIcons: {},
+        expandedTimelineMemos: {},
+        expandedListMemos: {},
+        visibilityNoticeOpen: false,
         showDeleteModal: false,
         showDeleteQuestionModal: false,
         showReferModal: false,
@@ -43,7 +56,7 @@ document.addEventListener("alpine:init", () => {
         showMemoList: false,
         hideChatRefers: false,
         hideChatMemos: false,
-        metaPanelOpen: false,
+        metaPanelOpen: true,
         referRows: [{ name: "", url: "" }],
         savingRefers: false,
         deleteTarget: null,
@@ -59,6 +72,14 @@ document.addEventListener("alpine:init", () => {
 
         isDoneStatus() {
             return this.question.supportStatus === "done";
+        },
+
+        isNotRequiredStatus() {
+            return this.question.supportStatus === "not_required";
+        },
+
+        isInputLocked() {
+            return this.isDoneStatus() || this.isNotRequiredStatus();
         },
 
         openNewQuestionModal() {
@@ -105,10 +126,12 @@ document.addEventListener("alpine:init", () => {
                     JSON.parse(uEl.textContent || "{}"),
                 );
             }
-            this.isMyselfQuestion =
-                this.question.questionUserUuid === this.currentUser.uuid;
+            this.isMyQuestion =
+                this.question.questionUserUUID === this.currentUser.uuid;
             this.syncMetaFields();
-            await this.loadAvailableTags();
+            if (this.currentUser.isSupporter || this.currentUser.isAdmin) {
+                await this.loadAvailableTags();
+            }
             if (typeof lucide !== "undefined") lucide.createIcons();
             [
                 "create-content",
@@ -177,7 +200,7 @@ document.addEventListener("alpine:init", () => {
         },
 
         tagPickerDisabled() {
-            return this.savingMeta;
+            return this.savingMeta || this.isNotRequiredStatus();
         },
 
         async applyTagSelection(tags) {
@@ -270,10 +293,18 @@ document.addEventListener("alpine:init", () => {
             );
         },
 
+        isEditableInfoPanel() {
+            return (
+                ((this.isSupporter || this.isAdmin) && !this.isMyQuestion) ||
+                !this.isSupportingDone()
+            );
+        },
+
         canDeleteItem(item) {
             const isMyselfItem = this.isSelfItem(item);
             if (this.isAdmin || isMyselfItem) return true;
             if (
+                item.kind !== "content" &&
                 item.kind !== "answer" &&
                 item.kind !== "memo" &&
                 item.kind !== "refer"
@@ -284,13 +315,16 @@ document.addEventListener("alpine:init", () => {
 
         deleteModalMessage() {
             if (!this.deleteTarget) return "";
-            if (this.deleteTarget.kind === "memo") {
-                return "このメモを削除しますか？";
+            switch (this.deleteTarget.kind) {
+                case "memo":
+                    return "このメモを削除しますか？";
+                case "refer":
+                    return "この引用情報を削除しますか？";
+                case "answer":
+                    return "この回答を削除しますか？";
+                case "content":
+                    return "この内容を削除しますか？";
             }
-            if (this.deleteTarget.kind === "refer") {
-                return "この引用情報を削除しますか？";
-            }
-            return "この回答を削除しますか？";
         },
 
         openDeleteModal(item) {
@@ -312,12 +346,25 @@ document.addEventListener("alpine:init", () => {
                 path = `/api/v1/questions/${this.question.uuid}/memos/${uuid}`;
             } else if (kind === "refer") {
                 path = `/api/v1/questions/${this.question.uuid}/refers/${uuid}`;
-            } else {
+            } else if (kind === "answer") {
                 path = `/api/v1/questions/${this.question.uuid}/answers/${uuid}`;
+            } else if (kind === "content") {
+                path = `/api/v1/questions/${this.question.uuid}/contents/${uuid}`;
+            } else {
+                window.notice.show({
+                    message: msg.error || "削除に失敗しました",
+                    type: "error",
+                });
+                console.error("invalid kind");
+                return;
             }
+
             this.deletingItem = true;
             try {
-                const res = await fetch(path, { method: "DELETE" });
+                const res = await fetch(path, {
+                    method: "DELETE",
+                    body: JSON.stringify({ isMyQuestion: this.isMyQuestion }),
+                });
                 if (!res.ok) {
                     const msg = await res
                         .json()
@@ -441,7 +488,7 @@ document.addEventListener("alpine:init", () => {
 
             try {
                 const url = new URL(value);
-                if (["http:", "https:", "file:"].includes(url.protocol)) {
+                if (url.protocol === "http:" || url.protocol === "https:") {
                     return true;
                 }
             } catch (_) {}
@@ -494,6 +541,7 @@ document.addEventListener("alpine:init", () => {
         },
 
         async saveTitle() {
+            if (this.isNotRequiredStatus()) return;
             const title = this.editTitle.trim();
             if (!title || title === this.question.title) return;
             await this.updateQuestion({ title });
@@ -580,6 +628,7 @@ document.addEventListener("alpine:init", () => {
         },
 
         async saveAnswerDue() {
+            if (this.isNotRequiredStatus()) return;
             const current = this.toDateInputValue(this.question.answerDue);
             if (this.editAnswerDue === current) return;
             if (!this.editAnswerDue) return;
@@ -598,6 +647,7 @@ document.addEventListener("alpine:init", () => {
         },
 
         async saveTags(tags) {
+            if (this.isNotRequiredStatus()) return false;
             return this.updateQuestion({ tags });
         },
 
@@ -729,12 +779,33 @@ document.addEventListener("alpine:init", () => {
             else this.currentShowList = "";
         },
 
+        validateUrl(value) {
+            try {
+                const url = new URL(value.trim());
+                return url.protocol === "http:" || url.protocol === "https:";
+            } catch {
+                return false;
+            }
+        },
+
+        refersAllTurnOn() {
+            this.doneSelectedReferUuids = this.question.refers.map(
+                (r) => r.uuid,
+            );
+        },
+
+        isSupportingDone() {
+            return this.editStatus === "done";
+        },
+
         async submitRefers() {
             if (this.savingRefers || !this.canSubmitRefers()) return;
-            const refers = this.validReferRows().map((row) => ({
-                name: row.name.trim(),
-                url: row.url.trim(),
-            }));
+            const refers = this.validReferRows()
+                .filter((row) => this.validateUrl(row.url.trim()))
+                .map((row) => ({
+                    name: row.name.trim(),
+                    url: row.url.trim(),
+                }));
             this.savingRefers = true;
             try {
                 const res = await fetch(
@@ -769,5 +840,316 @@ document.addEventListener("alpine:init", () => {
 
         statusLabel,
         statusBadge,
+
+        showDeleteQuestionButton() {
+            return this.isAdmin;
+        },
+
+        isReferOrMemoItem(item) {
+            return item.kind === "refer" || item.kind === "memo";
+        },
+
+        isReferOrMemoAndNotMyQuestionItem(item) {
+            return (
+                item.kind === "refer" ||
+                (item.kind === "memo" && !this.isMyQuestion)
+            );
+        },
+
+        isChatMessageItem(item) {
+            return item.kind !== "refer" && item.kind !== "memo";
+        },
+
+        referMemoKindIcon(item) {
+            return item.kind === "memo" ? "sticky-note" : "link-2";
+        },
+
+        referMemoKindLabel(item) {
+            return item.kind === "memo" ? "メモ" : "引用";
+        },
+
+        isReferKindItem(item) {
+            return item.kind === "refer";
+        },
+
+        isMemoKindItem(item) {
+            return item.kind === "memo";
+        },
+
+        timelineMemoClickClass(item) {
+            return this.isExistsMemoNextLine(item.content)
+                ? "cursor-pointer"
+                : "";
+        },
+
+        toggleTimelineMemoContent(item) {
+            if (!this.isExistsMemoNextLine(item.content)) return;
+            const key = item.uuid;
+            this.expandedTimelineMemos[key] = !this.expandedTimelineMemos[key];
+        },
+
+        isTimelineMemoExpanded(item) {
+            return Boolean(this.expandedTimelineMemos[item.uuid]);
+        },
+
+        chatAlignmentClass(item) {
+            return this.isSelfItem(item) ||
+                (!this.isMyQuestion &&
+                    this.isSupporter &&
+                    item.kind === "answer")
+                ? "chat-end"
+                : "chat-start";
+        },
+
+        async ensureChatUserIcon(uuid) {
+            const icon = await this.chatTimelineUserIcon(uuid);
+            if (icon) {
+                this.resolvedUserIcons[uuid] = icon;
+            }
+        },
+
+        hasChatUserIcon(uuid) {
+            return Boolean(this.resolvedUserIcons[uuid]);
+        },
+
+        chatUserIconSrc(uuid) {
+            return this.resolvedUserIcons[uuid] || "";
+        },
+
+        itemHasRefers(item) {
+            return Boolean(item.refers && item.refers.length);
+        },
+
+        isSupporterQuestion() {
+            return !this.isMyQuestion && this.isSupporter;
+        },
+
+        isStaffOtherQuestion() {
+            return !this.isMyQuestion && (this.isSupporter || this.isAdmin);
+        },
+
+        memoListButtonClass() {
+            return this.currentShowList === "memo" ? "bg-slate-200" : "";
+        },
+
+        memosCount() {
+            return (this.question.memos || []).length;
+        },
+
+        hasMemos() {
+            return (this.question.memos || []).length > 0;
+        },
+
+        referListButtonClass() {
+            return this.currentShowList === "refer" ? "bg-slate-200" : "";
+        },
+
+        refersCount() {
+            return (this.question.refers || []).length;
+        },
+
+        hasRefers() {
+            return (this.question.refers || []).length > 0;
+        },
+
+        canDeleteContentItem(r) {
+            return this.canDeleteItem({ ...r, kind: "content" });
+        },
+
+        openDeleteContentItem(r) {
+            this.openDeleteModal({ ...r, kind: "content" });
+        },
+
+        canDeleteReferListItem(r) {
+            return this.canDeleteItem({ ...r, kind: "refer" });
+        },
+
+        openDeleteReferListItem(r) {
+            this.openDeleteModal({ ...r, kind: "refer" });
+        },
+
+        toggleListMemoContent(memo) {
+            if (!this.isExistsMemoNextLine(memo.content)) return;
+            const key = memo.uuid;
+            this.expandedListMemos[key] = !this.expandedListMemos[key];
+        },
+
+        isListMemoExpanded(memo) {
+            return Boolean(this.expandedListMemos[memo.uuid]);
+        },
+
+        canDeleteMemoListItem(memo) {
+            return this.canDeleteItem({ ...memo, kind: "memo" });
+        },
+
+        openDeleteMemoListItem(memo) {
+            this.openDeleteModal({ ...memo, kind: "memo" });
+        },
+
+        isComposerAvailable() {
+            return (
+                !this.isAdmin ||
+                (this.isAdmin && (this.isSupporter || this.isMyQuestion))
+            );
+        },
+
+        composerDropdownClass() {
+            return this.isDoneStatus() ? "dropdown-hover" : "";
+        },
+
+        composerTextareaClass() {
+            return this.isInputLocked() ? "cursor-not-allowed opacity-60" : "";
+        },
+
+        isReopenButtonDisabled() {
+            return this.savingMeta;
+        },
+
+        composerActionsClass() {
+            return this.isMyQuestion ? "justify-end" : "justify-between";
+        },
+
+        isAddReferDisabled() {
+            return this.isNotRequiredStatus();
+        },
+
+        isComposerSendDisabled() {
+            return !this.composerText.trim() || this.isInputLocked();
+        },
+
+        toggleVisibilityNotice() {
+            this.visibilityNoticeOpen = !this.visibilityNoticeOpen;
+        },
+
+        visibilityNoticeCollapseClass() {
+            return this.visibilityNoticeOpen ? "collapse-open" : "";
+        },
+
+        metaPanelClass(metaPanelOpen) {
+            if (metaPanelOpen) return "overflow-visible";
+            return "";
+        },
+
+        metaPanelSlideClass(metaPanelOpen) {
+            const transition = "transition-[width] duration-300 ease-in-out";
+            const overflow = metaPanelOpen ? "overflow-visible" : "";
+            if (metaPanelOpen) {
+                return `w-80 ${transition} ${overflow}`.trim();
+            }
+            return `w-0 pointer-events-none ${transition} ${overflow}`.trim();
+        },
+
+        metaPanelInnerClass(metaPanelOpen) {
+            if (metaPanelOpen) return "overflow-visible";
+            return "";
+        },
+
+        isMetaPanelExpanded(metaPanelOpen) {
+            return metaPanelOpen;
+        },
+
+        metaChevronClass(metaPanelOpen) {
+            return metaPanelOpen ? "rotate-180" : "";
+        },
+
+        isMetaFieldLocked() {
+            return (
+                this.savingMeta ||
+                this.isNotRequiredStatus() ||
+                this.isSupportingDone()
+            );
+        },
+
+        isStatusEditDisabled() {
+            return this.savingMeta;
+        },
+
+        hasQuestionTags() {
+            return (this.question.tags || []).length > 0;
+        },
+
+        showHiddenRequireHumanField() {
+            return false;
+        },
+
+        isRequireHumanFieldDisabled() {
+            return this.savingMeta;
+        },
+
+        chatRefersShowActiveClass() {
+            return !this.hideChatRefers
+                ? "bg-info/10 font-medium text-info"
+                : "bg-transparent text-base-content/40";
+        },
+
+        chatRefersHideActiveClass() {
+            return this.hideChatRefers
+                ? "bg-info/10 font-medium text-info"
+                : "bg-transparent text-base-content/40";
+        },
+
+        chatMemosShowActiveClass() {
+            return !this.hideChatMemos
+                ? "bg-info/10 font-medium text-info"
+                : "bg-transparent text-base-content/40";
+        },
+
+        chatMemosHideActiveClass() {
+            return this.hideChatMemos
+                ? "bg-info/10 font-medium text-info"
+                : "bg-transparent text-base-content/40";
+        },
+
+        setChatRefersVisible() {
+            this.hideChatRefers = false;
+        },
+
+        setChatRefersHidden() {
+            this.hideChatRefers = true;
+        },
+
+        setChatMemosVisible() {
+            this.hideChatMemos = false;
+        },
+
+        setChatMemosHidden() {
+            this.hideChatMemos = true;
+        },
+
+        referModalClass() {
+            return modalOpenClass(this.showReferModal);
+        },
+
+        isRemoveReferRowDisabled() {
+            return this.referRows.length <= 1;
+        },
+
+        isSubmitRefersDisabled() {
+            return (
+                this.savingRefers ||
+                !this.canSubmitRefers() ||
+                !this.isValidRefers()
+            );
+        },
+
+        deleteQuestionModalClass() {
+            return modalOpenClass(this.showDeleteQuestionModal);
+        },
+
+        deleteItemModalClass() {
+            return modalOpenClass(this.showDeleteModal);
+        },
+
+        doneModalClass() {
+            return modalOpenClass(this.showDoneModal);
+        },
+
+        isSubmitDoneDisabled() {
+            return !this.canSubmitDone();
+        },
+
+        newQuestionModalClass() {
+            return modalOpenClass(this.showNewQuestionModal);
+        },
     }));
 });

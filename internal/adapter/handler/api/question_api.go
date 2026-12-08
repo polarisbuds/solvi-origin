@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	outputmodel "solvi/internal/application/model/output_model"
 	quc "solvi/internal/application/usecase/question_usecase"
 	"solvi/internal/shared/datetime"
+	logutils "solvi/internal/shared/logUtils"
 
 	"github.com/labstack/echo/v5"
 )
@@ -110,12 +113,42 @@ func (h *Handler) AddAnswer(c *echo.Context) error {
 		logHandlerWarn(ctx, op, "リクエスト不正", http.StatusBadRequest, handlerAttrs(c)...)
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
 	}
-	uuid := c.Param("uuid")
-	if err := h.deps.Question.AddAnswer(ctx, claims.UserID, uuid, req.Content, req.Refers); err != nil {
-		logHandlerDebug(ctx, op, "回答追加失敗", http.StatusInternalServerError, append(handlerAttrs(c), slog.String("question_uuid", uuid))...)
+	questionUUID := c.Param("uuid")
+	q, _ := h.deps.Question.Get(ctx, claims.UserID, true, claims.IsAdmin, questionUUID)
+
+	qSession := h.deps.QuestionSession
+
+	// TODO; ユーザごとに設定から変えられるようにしたい
+	const waitTimeResendableNotice = 3 * time.Minute
+	isAfterNoticeOFFTime := qSession.IsResendableNoticeByTime(ctx, questionUUID, waitTimeResendableNotice)
+	isQuestionerNotViewing := qSession.IsResendableNoticeByQuestioner(ctx, q.QuestionUserUUID, questionUUID)
+	isNoticeResendable := isAfterNoticeOFFTime && isQuestionerNotViewing
+	slog.Info("LW通知", "通知", isNoticeResendable, "規程時間経過", isAfterNoticeOFFTime, "質問者非閲覧状態", isQuestionerNotViewing)
+	if err := h.deps.Question.AddAnswer(ctx, isNoticeResendable, claims.UserID, questionUUID, req.Content, req.Refers); err != nil {
+		logHandlerDebug(ctx, op, "回答追加失敗", http.StatusInternalServerError, append(handlerAttrs(c), slog.String("question_uuid", questionUUID))...)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	}
-	q, _ := h.deps.Question.Get(ctx, claims.UserID, true, claims.IsAdmin, uuid)
+
+	if isNoticeResendable {
+		now := time.Now()
+		if err := qSession.LWNotice(ctx, questionUUID, now); err != nil {
+			logHandlerDebug(ctx, op, "セッション格納失敗", http.StatusInternalServerError, slog.String("err", err.Error()))
+		}
+		logutils.Info(ctx, logutils.LayerHandler, op, "セッション格納成功")
+	} else {
+		logText := ""
+		if !isAfterNoticeOFFTime {
+			logText += "前回通知5分未満"
+		}
+		if !isQuestionerNotViewing {
+			if logText != "" {
+				logText += "&"
+			}
+			logText += "質問者がチャット確認中"
+		}
+		logutils.Info(ctx, logutils.LayerHandler, op, logText+"のため通知スキップ", slog.String("session_uuid", questionUUID))
+	}
+
 	h.deps.Hub.SendToQuestion("create-answer", q, q.QuestionUserID)
 	h.deps.Hub.SendToQuestion("update-question", q, q.QuestionUserID)
 	return c.JSON(http.StatusOK, map[string]string{"ok": "true"})
@@ -207,14 +240,61 @@ func (h *Handler) UpdateQuestion(c *echo.Context) error {
 		}
 	}
 	uuid := c.Param("uuid")
+	var removedSummaryUUID string
+	if req.Status != nil && *req.Status == "not_required" {
+		before, err := h.deps.Question.Get(ctx, claims.UserID, claims.IsSupporter, claims.IsAdmin, uuid)
+		if err == nil && before.Summary != nil {
+			removedSummaryUUID = before.Summary.UUID
+		}
+	}
 	if err := h.deps.Question.Update(ctx, claims.UserID, claims.IsAdmin, claims.IsSupporter, uuid, req.Title, req.Status, due, req.Tags, req.IsRequireHumanSupport, req.Complete, summaryInput); err != nil {
 		logHandlerDebug(ctx, op, "質問更新失敗", http.StatusForbidden, append(handlerAttrs(c), slog.String("question_uuid", uuid))...)
 		return c.JSON(http.StatusForbidden, map[string]string{"error": err.Error()})
 	}
 	q, _ := h.deps.Question.Get(ctx, claims.UserID, claims.IsSupporter, claims.IsAdmin, uuid)
 	h.deps.Hub.SendToQuestion("update-question", q, q.QuestionUserID)
-	h.deps.Hub.SendToAll("update-faq", faqUpdateFromDetail(q))
+	if removedSummaryUUID != "" {
+		h.deps.Hub.SendToAll("update-faq", faqUpdateRemoved(removedSummaryUUID))
+	} else {
+		h.deps.Hub.SendToAll("update-faq", faqUpdateFromDetail(q))
+	}
 	return c.JSON(http.StatusOK, q)
+}
+
+func (h *Handler) DeleteContent(c *echo.Context) error {
+	const op = "api.DeleteContent"
+	ctx := requestCtx(c)
+	claims := authctx.Claims(c)
+	uuid := c.Param("uuid")
+	contentUUID := c.Param("contentUuid")
+	bodyData, err := io.ReadAll(c.Request().Body)
+	if err != nil {
+		logHandlerError(ctx, op, "リクエストボディの読込に失敗", err, "uuid", uuid)
+		return c.JSON(http.StatusForbidden, map[string]string{"error": err.Error()})
+	}
+	defer c.Request().Body.Close()
+	var body map[string]bool
+	if err := json.Unmarshal(bodyData, &body); err != nil {
+		logHandlerError(ctx, op, "リクエストボディUnmarshal失敗", err, "uuid", uuid)
+		return c.JSON(http.StatusForbidden, map[string]string{"error": err.Error()})
+	}
+	isMyQuestion, ok := body["isMyQuestion"]
+	if !ok {
+		logHandlerError(ctx, op, "リクエストボディ不正", err, "uuid", uuid)
+		return c.JSON(http.StatusForbidden, map[string]string{"error": "リクエストボディ不正"})
+	}
+
+	if err := h.deps.Question.DeleteContent(ctx, claims.UserID, isMyQuestion, claims.IsAdmin, uuid, contentUUID); err != nil {
+		logHandlerDebug(ctx, op, "質問内容削除失敗", http.StatusForbidden, append(handlerAttrs(c), slog.String("question_uuid", uuid), slog.String("content_uuid", contentUUID))...)
+		return c.JSON(http.StatusForbidden, map[string]string{"error": err.Error()})
+	}
+	q, err := h.deps.Question.Get(ctx, claims.UserID, claims.IsSupporter, claims.IsAdmin, uuid)
+	if err != nil {
+		logHandlerDebug(ctx, op, "削除後の質問取得失敗", http.StatusInternalServerError, append(handlerAttrs(c), slog.String("question_uuid", uuid))...)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+	h.deps.Hub.SendToQuestion("update-question", q, q.QuestionUserID)
+	return c.JSON(http.StatusOK, map[string]string{"ok": "true"})
 }
 
 func (h *Handler) DeleteAnswer(c *echo.Context) error {
@@ -293,14 +373,15 @@ func (h *Handler) DeleteQuestion(c *echo.Context) error {
 	ctx := requestCtx(c)
 	claims := authctx.Claims(c)
 	uuid := c.Param("uuid")
+
+	question, err := h.deps.Question.Get(ctx, claims.UserID, claims.IsSupporter, claims.IsAdmin, uuid)
+	if err != nil {
+		logHandlerDebug(ctx, op, "削除前質問取得処理失敗", http.StatusInternalServerError, append(handlerAttrs(c), slog.String("question_uuid", uuid))...)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
 	if err := h.deps.Question.Delete(ctx, claims.IsAdmin, uuid); err != nil {
 		logHandlerDebug(ctx, op, "質問削除失敗", http.StatusForbidden, append(handlerAttrs(c), slog.String("question_uuid", uuid))...)
 		return c.JSON(http.StatusForbidden, map[string]string{"error": err.Error()})
-	}
-	question, err := h.deps.Question.Get(ctx, claims.UserID, claims.IsSupporter, claims.IsAdmin, uuid)
-	if err != nil {
-		logHandlerDebug(ctx, op, "削除後の質問取得失敗", http.StatusInternalServerError, append(handlerAttrs(c), slog.String("question_uuid", uuid))...)
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	}
 	h.deps.Hub.SendToQuestion("delete-question", uuid, question.QuestionUserID)
 	return c.JSON(http.StatusOK, map[string]string{"ok": "true"})

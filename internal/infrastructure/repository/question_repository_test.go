@@ -18,7 +18,7 @@ func TestQuestionRepository_Integration(t *testing.T) {
 		t.Skipf("postgres testcontainer unavailable: %v", err)
 	}
 
-	userRepo := repository.NewUserRepository(db)
+	userRepo := repository.NewUserRepositoryForTest(t, db)
 	user := &entity.User{Name: "Q Author", Email: "author@solvi.local"}
 	if err := userRepo.Create(ctx, user); err != nil {
 		t.Fatal(err)

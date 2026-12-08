@@ -2,9 +2,12 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"solvi/internal/domain/entity"
 	"solvi/internal/domain/entity/lineworks"
+
+	"github.com/google/uuid"
 )
 
 //go:generate go tool mockgen -typed -source=$GOFILE -destination=mock/mock_$GOFILE -package=mock
@@ -18,6 +21,7 @@ type QuestionRepository interface {
 	AddContent(ctx context.Context, content *entity.QuestionContent) error
 	AddAnswer(ctx context.Context, answer *entity.QuestionAnswer) error
 	AddMemo(ctx context.Context, memo *entity.QuestionMemo) error
+	SoftDeleteContentByUUID(ctx context.Context, uuid string) error
 	SoftDeleteAnswerByUUID(ctx context.Context, uuid string) error
 	SoftDeleteMemoByUUID(ctx context.Context, uuid string) error
 	SoftDeleteReferByUUID(ctx context.Context, uuid string) error
@@ -29,8 +33,11 @@ type QuestionRepository interface {
 	ListSummaries(ctx context.Context) ([]entity.QuestionSummary, error)
 	ListTagsByQuestionIDs(ctx context.Context, questionIDs []uint) (map[uint][]string, error)
 	SoftDeleteSummaryByUUID(ctx context.Context, uuid string) error
-	CreateWithNotification(ctx context.Context, question *entity.Question, notice *lineworks.Notification) error
-	UpdateWithNotification(ctx context.Context, question *entity.Question, notice *lineworks.Notification) error
+	CreateWithNotification(ctx context.Context, question *entity.Question, notices []*lineworks.Notification) error
+	AddAnswerWithNotification(ctx context.Context, questionUUID uuid.UUID, questionAnswer *entity.QuestionAnswer, notice *lineworks.Notification) error
+	UpdateWithNotification(ctx context.Context, question *entity.Question, notices []*lineworks.Notification) error
+	// TODO; Noticeはチャットルーム（サポーター側）のためスライスポインタの指定に切り替える
 	CompleteWithNotification(ctx context.Context, question *entity.Question, summaryTitle, summaryContent, summaryAnswer string, refs []entity.QuestionSummaryReference, notice *lineworks.Notification) error
 	AddContentWithReopenAggregate(ctx context.Context, content *entity.QuestionContent, followUp *lineworks.ReopenFollowUp) error
+	ListIncompleteDueOnDates(ctx context.Context, dates ...time.Time) ([]entity.Question, error)
 }

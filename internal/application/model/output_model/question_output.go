@@ -1,5 +1,7 @@
 package outputmodel
 
+import "html/template"
+
 type QuestionListItemOutput struct {
 	UUID                   string   `json:"uuid"`
 	Title                  string   `json:"title"`
@@ -23,16 +25,20 @@ type QuestionDetailOutput struct {
 	SupportStatus          string           `json:"supportStatus"`
 	IsRequireHumanSupport  bool             `json:"isRequireHumanSupport"`
 	AnswerDue              string           `json:"answerDue,omitempty"`
-	QuestionUserUUID       string           `json:"questionUserUuid"`
+	QuestionUserUUID       string           `json:"questionUserUUID"`
 	QuestionUserID         uint             `json:"-"`
 	QuestionUserName       string           `json:"questionUserName"`
 	QuestionUserDepartment string           `json:"questionUserDepartment"`
+	QuestionUserIconBase64 template.URL     `json:"questionUserIcon"`
 	Tags                   []string         `json:"tags"`
 	Contents               []TimelineOutput `json:"contents"`
 	Answers                []TimelineOutput `json:"answers"`
 	Memos                  []TimelineOutput `json:"memos,omitempty"`
 	Refers                 []ReferOutput    `json:"refers"`
 	Summary                *SummaryOutput   `json:"summary,omitempty"`
+	CreatedAt              string           `json:"createdAt"`
+	CreatedDate            string           `json:"createdDate"`
+	CreatedTime            string           `json:"createdTime"`
 }
 
 type SummaryOutput struct {
@@ -58,23 +64,25 @@ type SummaryReferenceOutput struct {
 }
 
 type SummaryListItemOutput struct {
-	UUID         string                   `json:"uuid"`
-	Title        string                   `json:"title"`
-	Content      string                   `json:"content"`
-	Answer       string                   `json:"answer"`
-	Tags         []string                 `json:"tags"`
-	References   []SummaryReferenceOutput `json:"references"`
-	CreatedAt    string                   `json:"createdAt"`
-	CreatedDate  string                   `json:"createdDate"`
-	CreatedTime  string                   `json:"createdTime"`
+	UUID        string                   `json:"uuid"`
+	Title       string                   `json:"title"`
+	Content     string                   `json:"content"`
+	Answer      string                   `json:"answer"`
+	Tags        []string                 `json:"tags"`
+	References  []SummaryReferenceOutput `json:"references"`
+	CreatedAt   string                   `json:"createdAt"`
+	CreatedDate string                   `json:"createdDate"`
+	CreatedTime string                   `json:"createdTime"`
 }
 
 type TimelineOutput struct {
-	UUID      string `json:"uuid"`
-	Content   string `json:"content"`
-	UserUUID  string `json:"userUuid"`
-	UserName  string `json:"userName"`
-	CreatedAt string `json:"createdAt"`
+	UUID        string `json:"uuid"`
+	Content     string `json:"content"`
+	UserUUID    string `json:"userUuid"`
+	UserName    string `json:"userName"`
+	IsSupporter bool   `json:"isSuppoter"`
+	IsAdmin     bool   `json:"isAdmin"`
+	CreatedAt   string `json:"createdAt"`
 }
 
 type ReferOutput struct {

@@ -29,6 +29,7 @@ const opQuestion = "question_usecase"
 type LineWorksOptions struct {
 	Enabled    bool
 	AppBaseURL string
+	ChannelIDs []string
 	Debounce   time.Duration
 }
 
@@ -107,6 +108,15 @@ func (uc *QuestionUsecase) Get(ctx context.Context, actorID uint, isSupporter, i
 		usecase.LogBusinessWarn(ctx, op, "閲覧権限なし", fmt.Errorf("閲覧権限がありません"), slog.String("question_uuid", uuid), slog.Uint64("actor_id", uint64(actorID)))
 		return nil, fmt.Errorf("閲覧権限がありません")
 	}
+
+	iconData, err := uc.userRepo.GetIcon(&q.QuestionUser)
+	if err != nil {
+		usecase.LogBusinessWarn(ctx, op, "アイコンの読込失敗", fmt.Errorf("アイコンファイルが見つかりませんでした: %w", err))
+	}
+	if iconData != nil {
+		q.QuestionUser.IconBlob = iconData
+	}
+
 	return new(converter.QuestionEntityToDetail(q, canViewAllQuestions(isSupporter, isAdmin))), nil
 }
 
@@ -135,7 +145,7 @@ func (uc *QuestionUsecase) Create(ctx context.Context, actorID uint, title, cont
 		if q.UUID == uuid.Nil {
 			q.UUID = uuid.New()
 		}
-		if err := uc.questionRepo.CreateWithNotification(ctx, q, uc.receivedNotice(q, asker.Name, content)); err != nil {
+		if err := uc.questionRepo.CreateWithNotification(ctx, q, uc.receivedNotices(q, asker.DepartmentName, asker.Name, content)); err != nil {
 			usecase.LogRepoPropagation(ctx, op, "質問作成失敗", err, slog.Uint64("actor_id", uint64(actorID)))
 			return nil, err
 		}
@@ -144,6 +154,7 @@ func (uc *QuestionUsecase) Create(ctx context.Context, actorID uint, title, cont
 		return nil, err
 	}
 	created, err := uc.questionRepo.GetByUUID(ctx, q.UUID.String())
+	slog.Debug("新規作成後", slog.Any("u", created.QuestionUser))
 	if err != nil {
 		usecase.LogRepoPropagation(ctx, op, "作成後の質問取得失敗", err, slog.String("question_uuid", q.UUID.String()))
 		return nil, err
@@ -174,7 +185,12 @@ func (uc *QuestionUsecase) runAI(questionUUID, title, content string) {
 	}
 	_ = uc.questionRepo.AddAnswer(context.Background(), &entity.QuestionAnswer{Content: result.Content, AnswerUserID: sys.ID, QuestionID: q.ID})
 	for _, ref := range result.References {
-		_ = uc.questionRepo.AddRefer(context.Background(), &entity.QuestionRefer{Name: ref.Name, URL: ref.URL, QuestionID: q.ID, UserID: sys.ID})
+		safe, err := valueobject.ParseHTTPURL(ref.URL)
+		if err != nil {
+			slog.Warn("AI参照URLをスキップ", "url", ref.URL, "err", err)
+			continue
+		}
+		_ = uc.questionRepo.AddRefer(context.Background(), &entity.QuestionRefer{Name: ref.Name, URL: safe.String(), QuestionID: q.ID, UserID: sys.ID})
 	}
 	if uc.onAIAnswer != nil {
 		uc.onAIAnswer(questionUUID)
@@ -193,6 +209,10 @@ func (uc *QuestionUsecase) AppendContent(ctx context.Context, actorID uint, uuid
 		usecase.LogBusinessWarn(ctx, op, "権限なし", fmt.Errorf("権限がありません"), slog.String("question_uuid", uuid), slog.Uint64("actor_id", uint64(actorID)))
 		return fmt.Errorf("権限がありません")
 	}
+	if q.SupportStatus == valueobject.SupportStatusNotRequired {
+		usecase.LogBusinessWarn(ctx, op, "追記不可", fmt.Errorf("対応不要の質問には追記できません"), slog.String("question_uuid", uuid))
+		return fmt.Errorf("対応不要の質問には追記できません")
+	}
 	contentRow := &entity.QuestionContent{Content: content, QuestionUserID: actorID, QuestionID: q.ID}
 	var errAdd error
 	if uc.lineWorksOn() && q.SupportStatus == valueobject.SupportStatusSupporting {
@@ -208,7 +228,7 @@ func (uc *QuestionUsecase) AppendContent(ctx context.Context, actorID uint, uuid
 	return nil
 }
 
-func (uc *QuestionUsecase) AddAnswer(ctx context.Context, actorID uint, uuid, content string, refers []outputmodel.ReferOutput) error {
+func (uc *QuestionUsecase) AddAnswer(ctx context.Context, isResendableNotice bool, actorID uint, uuid, content string, refers []outputmodel.ReferOutput) error {
 	const op = opQuestion + ".AddAnswer"
 	logutils.Debug(ctx, logutils.LayerUsecase, op, "処理開始", slog.String("question_uuid", uuid), slog.Uint64("actor_id", uint64(actorID)))
 	q, err := uc.questionRepo.GetByUUID(ctx, uuid)
@@ -216,11 +236,40 @@ func (uc *QuestionUsecase) AddAnswer(ctx context.Context, actorID uint, uuid, co
 		usecase.LogRepoPropagation(ctx, op, "質問取得失敗", err, slog.String("question_uuid", uuid))
 		return err
 	}
+	if q.SupportStatus == valueobject.SupportStatusNotRequired {
+		usecase.LogBusinessWarn(ctx, op, "回答不可", fmt.Errorf("対応不要の質問には回答できません"), slog.String("question_uuid", uuid))
+		return fmt.Errorf("対応不要の質問には回答できません")
+	}
+
+	validRefers, err := validateReferOutputs(refers)
+	if err != nil {
+		usecase.LogBusinessWarn(ctx, op, "引用URLのURLチェックに失敗しました", err)
+		return fmt.Errorf("URLのチェックに失敗しました: %w", err)
+	}
+
+	if uc.lineWorksOn() && isResendableNotice {
+		logutils.Info(ctx, logutils.LayerUsecase, op, "LINEWORKS通知開始", slog.String("question_uuid", uuid), slog.String("answerContent", content))
+		notice := uc.addAnswerNotice(q)
+		if notice == nil {
+			logutils.Warn(ctx, logutils.LayerUsecase, op, "回答追加通知本文作成失敗", slog.String("question_uuid", uuid))
+			return fmt.Errorf("回答追加通知の本文が空です。")
+		}
+		if notice.LastError != "" {
+			logutils.Warn(ctx, logutils.LayerUsecase, op, "LINEWORKS通知失敗", slog.String("question_uuid", uuid), slog.Int("err-kind", int(notice.ErrorKind)), slog.String("err", notice.LastError))
+		}
+		if err := uc.questionRepo.AddAnswerWithNotification(ctx, q.UUID, &entity.QuestionAnswer{Content: content, AnswerUserID: actorID, QuestionID: q.ID}, notice); err != nil {
+			usecase.LogRepoPropagation(ctx, op, "回答追加失敗", err, slog.Uint64("actor_id", uint64(actorID)), slog.String("question_uuid", uuid))
+			return err
+		}
+		logutils.Info(ctx, logutils.LayerUsecase, op, "回答追加・通知成功", slog.String("question_uuid", uuid), slog.Uint64("actor_id", uint64(actorID)))
+		return nil
+	}
+
 	if err := uc.questionRepo.AddAnswer(ctx, &entity.QuestionAnswer{Content: content, AnswerUserID: actorID, QuestionID: q.ID}); err != nil {
 		usecase.LogRepoPropagation(ctx, op, "回答追加失敗", err, slog.String("question_uuid", uuid))
 		return err
 	}
-	for _, r := range refers {
+	for _, r := range validRefers {
 		if err := uc.questionRepo.AddRefer(ctx, &entity.QuestionRefer{Name: r.Name, URL: r.URL, QuestionID: q.ID, UserID: actorID}); err != nil {
 			logutils.Warn(ctx, logutils.LayerUsecase, op, "引用追加失敗", slog.String("question_uuid", uuid), slog.String("err", err.Error()))
 		}
@@ -239,6 +288,26 @@ func (uc *QuestionUsecase) AddRefer(ctx context.Context, actorID uint, uuid, nam
 	return uc.AddRefers(ctx, actorID, uuid, []outputmodel.ReferOutput{{Name: name, URL: url}})
 }
 
+func validateReferOutputs(refers []outputmodel.ReferOutput) ([]outputmodel.ReferOutput, error) {
+	valid := make([]outputmodel.ReferOutput, 0, len(refers))
+	for _, r := range refers {
+		name := strings.TrimSpace(r.Name)
+		urlStr := strings.TrimSpace(r.URL)
+		if name == "" && urlStr == "" {
+			continue
+		}
+		if name == "" || urlStr == "" {
+			return nil, fmt.Errorf("タイトルとURLは両方入力してください")
+		}
+		safe, err := valueobject.ParseHTTPURL(urlStr)
+		if err != nil {
+			return nil, err
+		}
+		valid = append(valid, outputmodel.ReferOutput{Name: name, URL: safe.String()})
+	}
+	return valid, nil
+}
+
 func (uc *QuestionUsecase) AddRefers(ctx context.Context, actorID uint, uuid string, refers []outputmodel.ReferOutput) error {
 	const op = opQuestion + ".AddRefers"
 	logutils.Debug(ctx, logutils.LayerUsecase, op, "処理開始", slog.String("question_uuid", uuid), slog.Int("refer_count", len(refers)))
@@ -247,18 +316,18 @@ func (uc *QuestionUsecase) AddRefers(ctx context.Context, actorID uint, uuid str
 		usecase.LogRepoPropagation(ctx, op, "質問取得失敗", err, slog.String("question_uuid", uuid))
 		return err
 	}
-	valid := make([]outputmodel.ReferOutput, 0, len(refers))
-	for _, r := range refers {
-		name := strings.TrimSpace(r.Name)
-		url := strings.TrimSpace(r.URL)
-		if name == "" && url == "" {
-			continue
+	if q.SupportStatus == valueobject.SupportStatusNotRequired {
+		usecase.LogBusinessWarn(ctx, op, "引用不可", fmt.Errorf("対応不要の質問には引用情報を追加できません"), slog.String("question_uuid", uuid))
+		return fmt.Errorf("対応不要の質問には引用情報を追加できません")
+	}
+	valid, err := validateReferOutputs(refers)
+	if err != nil {
+		if strings.Contains(err.Error(), "タイトルとURL") {
+			usecase.LogBusinessWarn(ctx, op, "引用入力不正", err, slog.String("question_uuid", uuid))
+			return err
 		}
-		if name == "" || url == "" {
-			usecase.LogBusinessWarn(ctx, op, "引用入力不正", fmt.Errorf("タイトルとURLは両方入力してください"), slog.String("question_uuid", uuid))
-			return fmt.Errorf("タイトルとURLは両方入力してください")
-		}
-		valid = append(valid, outputmodel.ReferOutput{Name: name, URL: url})
+		usecase.LogBusinessWarn(ctx, op, "引用URLのURLチェックに失敗しました", err, slog.String("question_uuid", uuid))
+		return fmt.Errorf("URLのチェックに失敗しました: %w", err)
 	}
 	if len(valid) == 0 {
 		usecase.LogBusinessWarn(ctx, op, "引用情報なし", fmt.Errorf("引用情報がありません"), slog.String("question_uuid", uuid))
@@ -284,11 +353,52 @@ func (uc *QuestionUsecase) AddMemo(ctx context.Context, actorID uint, uuid, cont
 		usecase.LogRepoPropagation(ctx, op, "質問取得失敗", err, slog.String("question_uuid", uuid))
 		return err
 	}
+	if q.SupportStatus == valueobject.SupportStatusNotRequired {
+		usecase.LogBusinessWarn(ctx, op, "メモ不可", fmt.Errorf("対応不要の質問にはメモを追加できません"), slog.String("question_uuid", uuid))
+		return fmt.Errorf("対応不要の質問にはメモを追加できません")
+	}
 	if err := uc.questionRepo.AddMemo(ctx, &entity.QuestionMemo{Content: content, QuestionID: q.ID, MemoUserID: actorID}); err != nil {
 		usecase.LogRepoPropagation(ctx, op, "メモ追加失敗", err, slog.String("question_uuid", uuid))
 		return err
 	}
 	logutils.Info(ctx, logutils.LayerUsecase, op, "メモ追加成功", slog.String("question_uuid", uuid), slog.Uint64("actor_id", uint64(actorID)))
+	return nil
+}
+
+func (uc *QuestionUsecase) DeleteContent(ctx context.Context, actorID uint, isMyQuestion, isAdmin bool, questionUUID, contentUUID string) error {
+	const op = opQuestion + ".DeleteContent"
+	logutils.Debug(ctx, logutils.LayerUsecase, op, "処理開始", slog.String("question_uuid", questionUUID), slog.String("content_uuid", contentUUID))
+
+	if !isMyQuestion && !isAdmin {
+		usecase.LogBusinessWarn(ctx, op, "権限なし", fmt.Errorf("権限がありません"), slog.String("question_uuid", questionUUID))
+		return fmt.Errorf("権限がありません")
+	}
+	q, err := uc.questionRepo.GetByUUID(ctx, questionUUID)
+	if err != nil {
+		usecase.LogRepoPropagation(ctx, op, "質問取得失敗", err, slog.String("question_uuid", questionUUID))
+		return err
+	}
+	slog.Debug("質問内容の削除", "uuid", contentUUID, slog.Any("question", *q))
+	var target *entity.QuestionContent
+	for _, content := range q.Contents {
+		if content.UUID.String() == contentUUID {
+			target = &content
+			break
+		}
+	}
+	if target == nil {
+		usecase.LogBusinessWarn(ctx, op, "質問内容が見つかりません", fmt.Errorf("質問内容が見つかりません"), slog.String("answer_uuid", contentUUID))
+		return fmt.Errorf("対象の質問内容が見つかりません")
+	}
+	if !isAdmin && target.QuestionUserID != actorID {
+		usecase.LogBusinessWarn(ctx, op, "権限なし", fmt.Errorf("権限がありません"), slog.String("answer_uuid", contentUUID))
+		return fmt.Errorf("権限がありません")
+	}
+	if err := uc.questionRepo.SoftDeleteContentByUUID(ctx, contentUUID); err != nil {
+		usecase.LogRepoPropagation(ctx, op, "質問内容削除失敗", err, slog.String("answer_uuid", contentUUID))
+		return err
+	}
+	logutils.Info(ctx, logutils.LayerUsecase, op, "質問内容削除成功", slog.String("question_uuid", questionUUID), slog.String("answer_uuid", contentUUID))
 	return nil
 }
 
@@ -304,16 +414,17 @@ func (uc *QuestionUsecase) DeleteAnswer(ctx context.Context, actorID uint, isSup
 		usecase.LogRepoPropagation(ctx, op, "質問取得失敗", err, slog.String("question_uuid", questionUUID))
 		return err
 	}
+	slog.Debug("回答の削除", "uuid", answerUUID, slog.Any("question", *q))
 	var target *entity.QuestionAnswer
-	for i := range q.Answers {
-		if q.Answers[i].UUID.String() == answerUUID {
-			target = &q.Answers[i]
+	for _, answer := range q.Answers {
+		if answer.UUID.String() == answerUUID {
+			target = &answer
 			break
 		}
 	}
 	if target == nil {
 		usecase.LogBusinessWarn(ctx, op, "回答が見つかりません", fmt.Errorf("回答が見つかりません"), slog.String("answer_uuid", answerUUID))
-		return fmt.Errorf("回答が見つかりません")
+		return fmt.Errorf("対象の回答が見つかりません")
 	}
 	if !isAdmin && target.AnswerUserID != actorID {
 		usecase.LogBusinessWarn(ctx, op, "権限なし", fmt.Errorf("権限がありません"), slog.String("answer_uuid", answerUUID))
@@ -340,7 +451,7 @@ func (uc *QuestionUsecase) DeleteMemo(ctx context.Context, actorID uint, isSuppo
 		return err
 	}
 	var target *entity.QuestionMemo
-	for i := range q.Memos {
+	for i := range q.Memos { // TODO; 書き方がよくない。拡張FOR文を徹底させたほうが可読性が高い
 		if q.Memos[i].UUID.String() == memoUUID {
 			target = &q.Memos[i]
 			break
@@ -520,7 +631,7 @@ func (uc *QuestionUsecase) Update(ctx context.Context, actorID uint, isAdmin, is
 				}
 				q.SupportStatus = parsed
 				if uc.lineWorksOn() {
-					if err := uc.questionRepo.UpdateWithNotification(ctx, q, uc.reopenNotice(q, latestContent(q))); err != nil {
+					if err := uc.questionRepo.UpdateWithNotification(ctx, q, uc.reopenNotices(q, latestContent(q))); err != nil {
 						usecase.LogRepoPropagation(ctx, op, "更新失敗", err, slog.String("question_uuid", uuid))
 						return err
 					}
@@ -551,6 +662,43 @@ func (uc *QuestionUsecase) Update(ctx context.Context, actorID uint, isAdmin, is
 		logutils.Info(ctx, logutils.LayerUsecase, op, "質問更新成功", slog.String("question_uuid", uuid))
 		return nil
 	}
+	if status != nil {
+		parsed, err := valueobject.ParseSupportStatus(supportStatusToInt(*status))
+		if err != nil {
+			usecase.LogBusinessWarn(ctx, op, "ステータス不正", err, slog.String("question_uuid", uuid))
+			return err
+		}
+		if parsed == valueobject.SupportStatusNotRequired {
+			if err := rejectNotRequiredCompanionFields(title, due, tags, requireHuman, summary); err != nil {
+				usecase.LogBusinessWarn(ctx, op, "対応不要更新不可", err, slog.String("question_uuid", uuid))
+				return err
+			}
+			q.SupportStatus = parsed
+			q.AnswerDue = nil
+			if q.Summary != nil {
+				if err := uc.questionRepo.SoftDeleteSummaryByUUID(ctx, q.Summary.UUID.String()); err != nil {
+					usecase.LogRepoPropagation(ctx, op, "要約削除失敗", err, slog.String("question_uuid", uuid))
+					return err
+				}
+			}
+			if err := uc.questionRepo.Update(ctx, q); err != nil {
+				usecase.LogRepoPropagation(ctx, op, "更新失敗", err, slog.String("question_uuid", uuid))
+				return err
+			}
+			logutils.Info(ctx, logutils.LayerUsecase, op, "質問更新成功", slog.String("question_uuid", uuid))
+			return nil
+		}
+	}
+	if q.SupportStatus == valueobject.SupportStatusNotRequired {
+		if status == nil || supportStatusToInt(*status) == int(valueobject.SupportStatusNotRequired) {
+			if err := rejectNotRequiredCompanionFields(title, due, tags, requireHuman, summary); err != nil {
+				usecase.LogBusinessWarn(ctx, op, "対応不要更新不可", err, slog.String("question_uuid", uuid))
+				return err
+			}
+			logutils.Info(ctx, logutils.LayerUsecase, op, "質問更新成功", slog.String("question_uuid", uuid))
+			return nil
+		}
+	}
 	if title != nil {
 		trimmed := strings.TrimSpace(*title)
 		if trimmed == "" {
@@ -574,10 +722,7 @@ func (uc *QuestionUsecase) Update(ctx context.Context, actorID uint, isAdmin, is
 				usecase.LogBusinessWarn(ctx, op, "要約未入力", fmt.Errorf("質問の要約と対応の要約は必須です"), slog.String("question_uuid", uuid))
 				return fmt.Errorf("質問の要約と対応の要約は必須です")
 			}
-			if len(q.Refers) > 0 && len(summary.ReferUUIDs) == 0 {
-				usecase.LogBusinessWarn(ctx, op, "引用未選択", fmt.Errorf("引用を1件以上選択してください"), slog.String("question_uuid", uuid))
-				return fmt.Errorf("引用を1件以上選択してください")
-			}
+
 			wasDone := q.SupportStatus == valueobject.SupportStatusDone
 			q.SupportStatus = parsed
 			if uc.lineWorksOn() && !wasDone {
@@ -636,9 +781,18 @@ func supportStatusToInt(s string) int {
 		return 2
 	case "done":
 		return 3
+	case "not_required":
+		return 4
 	default:
 		return 0
 	}
+}
+
+func rejectNotRequiredCompanionFields(title *string, due *time.Time, tags *[]string, requireHuman *bool, summary *QuestionSummaryInput) error {
+	if title != nil || due != nil || tags != nil || requireHuman != nil || summary != nil {
+		return fmt.Errorf("対応不要の質問はステータスのみ変更できます")
+	}
+	return nil
 }
 
 func (uc *QuestionUsecase) createSummary(ctx context.Context, q *entity.Question) error {
@@ -683,39 +837,87 @@ func (uc *QuestionUsecase) upsertSummary(ctx context.Context, q *entity.Question
 	return uc.questionRepo.UpsertSummary(ctx, full.ID, full.Title, strings.TrimSpace(input.Content), strings.TrimSpace(input.Answer), refs)
 }
 
-func (uc *QuestionUsecase) receivedNotice(q *entity.Question, askerName, content string) *lineworks.Notification {
+func (uc *QuestionUsecase) channelNotices(template *lineworks.Notification) []*lineworks.Notification {
+	if template == nil || len(uc.lineWorks.ChannelIDs) == 0 {
+		return nil
+	}
+	notices := make([]*lineworks.Notification, 0, len(uc.lineWorks.ChannelIDs))
+	for _, chID := range uc.lineWorks.ChannelIDs {
+		n := *template
+		n.ChannelID = chID
+		notices = append(notices, &n)
+	}
+	return notices
+}
+
+func (uc *QuestionUsecase) receivedNotice(q *entity.Question, askerDepartment, askerName, content string) *lineworks.Notification {
 	name := strings.TrimSpace(askerName)
 	if name == "" {
 		name = "不明"
 	}
 	link := lwuc.QuestionLink(uc.lineWorks.AppBaseURL, q.UUID.String())
+	if q == nil {
+		return nil
+	}
+
 	return &lineworks.Notification{
 		QuestionUUID:  q.UUID,
 		Event:         valueobject.LineWorksEventReceived,
 		Destination:   valueobject.LineWorksDestinationChannel,
-		Body:          lwuc.ReceivedMessage(q.UUID.String(), name, q.Title, lwuc.Summarize(content), link),
+		Body:          lwuc.ReceivedMessage(q.UUID.String(), askerDepartment, name, q.Title, lwuc.Summarize(content), link, q.AnswerDue),
 		Status:        valueobject.LineWorksJobPending,
 		NextAttemptAt: time.Now(),
 	}
 }
 
+func (uc *QuestionUsecase) receivedNotices(q *entity.Question, askerDepartment, askerName, content string) []*lineworks.Notification {
+	return uc.channelNotices(uc.receivedNotice(q, askerDepartment, askerName, content))
+}
+
+func (uc *QuestionUsecase) addAnswerNotice(q *entity.Question) *lineworks.Notification {
+	link := lwuc.QuestionLink(uc.lineWorks.AppBaseURL, q.UUID.String())
+	if q != nil {
+		notice := &lineworks.Notification{
+			QuestionUUID:     q.UUID,
+			Event:            valueobject.LineWorksEventAnswered,
+			Destination:      valueobject.LineWorksDestinationUser,
+			RecipientLoginID: strings.TrimSpace(q.QuestionUser.LineWorksLoginID),
+			Body:             lwuc.AddAnswerMessage(q.UUID.String(), q.Title, link, q.CreatedAt),
+			Status:           valueobject.LineWorksJobPending,
+			NextAttemptAt:    time.Now(),
+		}
+		if notice.RecipientLoginID == "" {
+			notice.Status = valueobject.LineWorksJobFailed
+			notice.ErrorKind = valueobject.LineWorksErrorRecipientUnresolved
+			notice.LastError = "質問者のLINE WORKSログインIDが未設定です"
+		}
+		return notice
+	}
+	return nil
+}
+
+// TODO; ANSWERD（対応完了）の通知はトークルーム送信。現在は質問者へ飛んでしまっている。
 func (uc *QuestionUsecase) answeredNotice(q *entity.Question) *lineworks.Notification {
 	link := lwuc.QuestionLink(uc.lineWorks.AppBaseURL, q.UUID.String())
-	notice := &lineworks.Notification{
-		QuestionUUID:     q.UUID,
-		Event:            valueobject.LineWorksEventAnswered,
-		Destination:      valueobject.LineWorksDestinationUser,
-		RecipientLoginID: strings.TrimSpace(q.QuestionUser.LineWorksLoginID),
-		Body:             lwuc.AnsweredMessage(q.UUID.String(), link),
-		Status:           valueobject.LineWorksJobPending,
-		NextAttemptAt:    time.Now(),
+	answer := q.LatestAnswer()
+	if answer != nil {
+		notice := &lineworks.Notification{
+			QuestionUUID:     q.UUID,
+			Event:            valueobject.LineWorksEventAnswered,
+			Destination:      valueobject.LineWorksDestinationUser,
+			RecipientLoginID: strings.TrimSpace(q.QuestionUser.LineWorksLoginID),
+			Body:             lwuc.AnsweredMessage(q.UUID.String(), link, answer.AnswerUser.Name),
+			Status:           valueobject.LineWorksJobPending,
+			NextAttemptAt:    time.Now(),
+		}
+		if notice.RecipientLoginID == "" {
+			notice.Status = valueobject.LineWorksJobFailed
+			notice.ErrorKind = valueobject.LineWorksErrorRecipientUnresolved
+			notice.LastError = "質問者のLINE WORKSログインIDが未設定です"
+		}
+		return notice
 	}
-	if notice.RecipientLoginID == "" {
-		notice.Status = valueobject.LineWorksJobFailed
-		notice.ErrorKind = valueobject.LineWorksErrorRecipientUnresolved
-		notice.LastError = "質問者のLINE WORKSログインIDが未設定です"
-	}
-	return notice
+	return nil
 }
 
 func (uc *QuestionUsecase) reopenNotice(q *entity.Question, comment string) *lineworks.Notification {
@@ -730,11 +932,16 @@ func (uc *QuestionUsecase) reopenNotice(q *entity.Question, comment string) *lin
 	}
 }
 
+func (uc *QuestionUsecase) reopenNotices(q *entity.Question, comment string) []*lineworks.Notification {
+	return uc.channelNotices(uc.reopenNotice(q, comment))
+}
+
 func (uc *QuestionUsecase) reopenFollowUp(q *entity.Question, comment string) *lineworks.ReopenFollowUp {
 	return &lineworks.ReopenFollowUp{
 		QuestionUUID: q.UUID,
 		Comment:      comment,
 		Debounce:     uc.debounce(),
+		ChannelIDs:   uc.lineWorks.ChannelIDs,
 		Template:     *uc.reopenNotice(q, comment),
 	}
 }

@@ -29,21 +29,21 @@
                 x-model="tagQuery" @keydown.enter.prevent @keydown.escape.stop.prevent="closeTagMenu()">
             <div class="relative mt-2 overflow-y-auto"
                 :class="filteredTagOptions().length >= 6 ? 'h-48 min-[1650px]:h-96' : ''">
-                <template x-if="filteredTagOptions().length === 0">
+                <template x-if="!hasFilteredTags()">
                     <p class="absolute inset-0 flex items-center justify-center px-2 text-center text-sm text-base-content/50"
                         x-text="tagListMessage()"></p>
                 </template>
-                <ul x-show="filteredTagOptions().length > 0" role="listbox" class="menu menu-sm p-0">
+                <ul x-show="hasFilteredTags()" role="listbox" class="menu menu-sm p-0">
                     <template x-for="tag in filteredTagOptions()" :key="tag">
                         <li>
                             <button type="button" role="option"
                                 class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-base-200"
-                                :class="selectedTags.includes(tag) ? 'bg-base-200' : ''"
-                                :aria-selected="selectedTags.includes(tag)" @click="toggleTag(tag)">
+                                :class="isTagSelected(tag) ? 'bg-base-200' : ''"
+                                :aria-selected="isTagSelected(tag)" @click="toggleTag(tag)">
                                 <span
                                     class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] leading-none"
-                                    :class="selectedTags.includes(tag) ? 'border-primary bg-primary text-primary-content' : 'border-base-300'">
-                                    <template x-if="selectedTags.includes(tag)">
+                                    :class="isTagSelected(tag) ? 'border-primary bg-primary text-primary-content' : 'border-base-300'">
+                                    <template x-if="isTagSelected(tag)">
                                         <span>✓</span>
                                     </template>
                                 </span>
@@ -77,7 +77,7 @@
         <div class="modal-action">
             <button type="button" class="btn btn-ghost" @click="closeNewTagModal()">キャンセル</button>
             <button type="button" class="btn btn-primary" @click="addCustomTag()"
-                :disabled="!newTagName.trim() || tagPickerDisabled()">追加</button>
+                :disabled="isAddTagDisabled()">追加</button>
         </div>
     </div>
     <div class="modal-backdrop bg-opacity-100" @click="closeNewTagModal()"></div>

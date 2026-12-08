@@ -5,6 +5,7 @@ document.addEventListener("alpine:init", () => {
     Alpine.data("solviQuestionNew", () => ({
         ...tagPickerState(),
         loading: false,
+        isHumanSupportRequired: false,
         form: {
             title: "",
             content: "",
@@ -13,8 +14,24 @@ document.addEventListener("alpine:init", () => {
         },
 
         async init() {
+            this.isHumanSupportRequired =
+                window.solviIsHumanSupportRequired === true ||
+                window.solviIsHumanSupportRequired === "true";
+            if (this.isHumanSupportRequired) {
+                this.form.isRequireHumanSupport = true;
+            }
             await this.loadAvailableTags();
             if (typeof lucide !== "undefined") lucide.createIcons();
+        },
+
+        isHumanSupportActive() {
+            return (
+                this.isHumanSupportRequired || this.form.isRequireHumanSupport
+            );
+        },
+
+        humanSupportCheckboxClass() {
+            return this.isHumanSupportRequired ? "disabled checked" : "";
         },
 
         async submit() {
