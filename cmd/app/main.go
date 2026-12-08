@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 	loguc "solvi/internal/application/usecase/log_usecase"
 	mnguc "solvi/internal/application/usecase/management_usecase"
 	quc "solvi/internal/application/usecase/question_usecase"
+	sessuc "solvi/internal/application/usecase/redis_usecase"
 	setuc "solvi/internal/application/usecase/setting_usecase"
 	taguc "solvi/internal/application/usecase/tag_usecase"
 	"solvi/internal/infrastructure/external/bedrock"
@@ -22,6 +24,7 @@ import (
 	lwclient "solvi/internal/infrastructure/external/lineworks"
 	applogger "solvi/internal/infrastructure/logger"
 	"solvi/internal/infrastructure/postgresql"
+	"solvi/internal/infrastructure/redis"
 	"solvi/internal/infrastructure/repository"
 	"solvi/internal/shared/config"
 
@@ -82,10 +85,21 @@ func main() {
 		os.Exit(1)
 	}
 
-	userRepo := repository.NewUserRepository(db)
+	redisCli, err := redis.NewRedisClient()
+	if err != nil {
+		slog.Error("failed to connetct to redis", "err", err)
+		os.Exit(1)
+	}
+
+	fileRepo, err := repository.NewFileRepository(config.GetUploadDir())
+	if err != nil {
+		slog.Error("failed to open uploads dir", "err", err)
+		os.Exit(1)
+	}
+	userRepo := repository.NewUserRepository(db, fileRepo)
 	questionRepo := repository.NewQuestionRepository(db)
 	tagRepo := repository.NewTagRepository(db)
-	fileRepo := repository.NewFileRepository(config.GetUploadDir())
+	sessionRepo := repository.NewSessionRepository(redisCli)
 	logRepo, err := repository.NewLogRepository(logDir)
 	if err != nil {
 		slog.Error("failed to open log directory", "err", err)
@@ -120,7 +134,7 @@ func main() {
 		hub.SendToQuestion("update-question", detail, q.QuestionUserID)
 	})
 
-	if lwSetting, ok := config.LoadLineWorks(); ok {
+	if lwSetting, ok, err := config.LoadLineWorks(); ok && err == nil {
 		lwClient, err := lwclient.NewClient(lwSetting)
 		if err != nil {
 			slog.Error("LINE WORKSの初期化に失敗しました", "err", err)
@@ -128,31 +142,51 @@ func main() {
 			questionUC.ConfigureLineWorks(quc.LineWorksOptions{
 				Enabled:    true,
 				AppBaseURL: lwSetting.AppBaseURL,
+				ChannelIDs: lwSetting.ChannelIDs,
 				Debounce:   lwSetting.CommentDebounce,
 			})
-			worker := lwuc.New(repository.NewLineWorksNotificationRepository(db), lwClient)
+
+			worker := lwuc.New(
+				repository.NewLineWorksNotificationRepository(db),
+				questionRepo,
+				lwClient,
+				lwuc.DueDigestSchedule{
+					NoticeTimes: lwSetting.NoticeTimes,
+					ChannelIDs:  lwSetting.ChannelIDs,
+					AppBaseURL:  lwSetting.AppBaseURL,
+				},
+			)
 			go func() {
-				ticker := time.NewTicker(5 * time.Second)
+				ticker := time.NewTicker(15 * time.Second)
 				defer ticker.Stop()
 				for range ticker.C {
-					if err := worker.ProcessDue(context.Background()); err != nil {
+					ctx := context.Background()
+					if err := worker.EnqueueDueDigestIfScheduled(ctx, time.Now()); err != nil {
+						slog.Error("LINE WORKS期日通知の登録に失敗しました", "err", err)
+					}
+					if err := worker.ProcessDue(ctx); err != nil {
 						slog.Error("LINE WORKS通知の送信に失敗しました", "err", err)
 					}
 				}
 			}()
 		}
+	} else if err != nil {
+		slog.Error("LINE WORKSの設定読み込みに失敗しました", slog.String("err", fmt.Errorf("err: %w", err).Error()))
+		os.Exit(1)
 	} else {
 		slog.Warn("LINE WORKSは未設定です")
 	}
 
 	deps := handler.Deps{
-		Auth:       authuc.NewAuthUsecase(ldapClient, userRepo),
-		Question:   questionUC,
-		Setting:    setuc.NewSettingUsecase(userRepo, fileRepo, config.GetUploadDir()),
-		Management: mnguc.NewManagementUsecase(userRepo),
-		Tag:        taguc.NewTagUsecase(tagRepo),
-		Log:        loguc.NewLogUsecase(logRepo),
-		Hub:        hub,
+		Auth:            authuc.NewAuthUsecase(ldapClient, userRepo),
+		Question:        questionUC,
+		Setting:         setuc.NewSettingUsecase(userRepo, fileRepo),
+		Management:      mnguc.NewManagementUsecase(userRepo),
+		Tag:             taguc.NewTagUsecase(tagRepo),
+		Log:             loguc.NewLogUsecase(logRepo),
+		UserSession:     sessuc.NewUserSessionUsecase(sessionRepo),
+		QuestionSession: sessuc.NewQuestionSessionUsecase(sessionRepo),
+		Hub:             hub,
 	}
 	handler.RegisterRoutes(ec, deps, logs.Audit)
 

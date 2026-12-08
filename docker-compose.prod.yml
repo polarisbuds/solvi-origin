@@ -4,6 +4,8 @@ services:
         build:
             context: .
             dockerfile: docker/app/Dockerfile.prod
+            args:
+                JS_BUILD_MODE: ${JS_BUILD_MODE:-obfuscate}
         restart: unless-stopped
         stop_grace_period: 30s
         ports:
@@ -11,9 +13,8 @@ services:
         env_file:
             - .env
         volumes:
-            # 画像ファイルのみBindMountで管理する
             - /srv/solvi/uploads:/app/uploads
-            - logs_data:/app/logs
+            - /srv/solvi/logs:/app/logs
         depends_on:
             postgresql:
                 condition: service_healthy
@@ -57,8 +58,49 @@ services:
             start_period: 30s
             retries: 5
 
+    redis:
+        container_name: solvi-redis-prod
+        build:
+            context: .
+            dockerfile: docker/database/redis/Dockerfile
+        restart: unless-stopped
+        stop_grace_period: 30s
+        ports:
+            - "192.168.71.27:${REDIS_PUBLISH_PORT:-6379}:6379"
+        environment:
+            REDIS_PASSWORD: ${AWS_REDIS_PASSWORD:?AWS_REDIS_PASSWORD is required}
+        command:
+            [
+                "redis-server",
+                "--bind",
+                "0.0.0.0",
+                "--protected-mode",
+                "no",
+                "--requirepass",
+                "${AWS_REDIS_PASSWORD:?AWS_REDIS_PASSWORD is required}",
+            ]
+        volumes:
+            - redis_data:/data
+        logging:
+            driver: json-file
+            options:
+                max-size: "10m"
+                max-file: "5"
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG',
+                ]
+            interval: 10s
+            timeout: 5s
+            start_period: 10s
+            retries: 5
+
 volumes:
     postgres_data:
         name: solvi-postgresql-prod-volume
     logs_data:
         name: solvi-logs-prod-volume
+    redis_data:
+        name: solvi-redis-prod-volume

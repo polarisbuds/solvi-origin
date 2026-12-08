@@ -11,6 +11,7 @@ import (
 	loguc "solvi/internal/application/usecase/log_usecase"
 	mnguc "solvi/internal/application/usecase/management_usecase"
 	quc "solvi/internal/application/usecase/question_usecase"
+	sessuc "solvi/internal/application/usecase/redis_usecase"
 	setuc "solvi/internal/application/usecase/setting_usecase"
 	taguc "solvi/internal/application/usecase/tag_usecase"
 	logutils "solvi/internal/shared/logUtils"
@@ -19,18 +20,19 @@ import (
 )
 
 type Deps struct {
-	Auth       *authuc.AuthUsecase
-	Question   *quc.QuestionUsecase
-	Setting    *setuc.SettingUsecase
-	Management *mnguc.ManagementUsecase
-	Tag        *taguc.TagUsecase
-	Log        *loguc.LogUsecase
-	Hub        *sse.Hub
+	Auth            *authuc.AuthUsecase
+	Question        *quc.QuestionUsecase
+	Setting         *setuc.SettingUsecase
+	Management      *mnguc.ManagementUsecase
+	Tag             *taguc.TagUsecase
+	Log             *loguc.LogUsecase
+	UserSession     *sessuc.UserSessionUsecase
+	QuestionSession *sessuc.QuestionSessionUsecase
+	Hub             *sse.Hub
 }
 
 func RegisterRoutes(e *echo.Echo, deps Deps, auditLogger *slog.Logger) {
 	e.Static("/static", "static")
-	e.Static("/uploads", "uploads")
 	e.File("/favicon.ico", "favicon.ico")
 
 	ph := page.New(page.Deps{
@@ -39,15 +41,18 @@ func RegisterRoutes(e *echo.Echo, deps Deps, auditLogger *slog.Logger) {
 		Management: deps.Management,
 		Tag:        deps.Tag,
 		Log:        deps.Log,
+		Session:    deps.UserSession,
 	})
 	ah := api.New(api.Deps{
-		Auth:       deps.Auth,
-		Question:   deps.Question,
-		Setting:    deps.Setting,
-		Management: deps.Management,
-		Tag:        deps.Tag,
-		Log:        deps.Log,
-		Hub:        deps.Hub,
+		Auth:            deps.Auth,
+		Question:        deps.Question,
+		Setting:         deps.Setting,
+		Management:      deps.Management,
+		Tag:             deps.Tag,
+		Log:             deps.Log,
+		UserSession:     deps.UserSession,
+		QuestionSession: deps.QuestionSession,
+		Hub:             deps.Hub,
 	})
 	sh := sse.NewHandler(deps.Hub)
 
@@ -72,6 +77,7 @@ func RegisterRoutes(e *echo.Echo, deps Deps, auditLogger *slog.Logger) {
 	apiAuth.GET("/questions/:uuid", ah.GetQuestion, auditLogging(auditLogger, false))
 	apiAuth.POST("/questions", ah.CreateQuestion, auditLogging(auditLogger, false))
 	apiAuth.POST("/questions/:uuid/contents", ah.AppendContent, auditLogging(auditLogger, false))
+	apiAuth.DELETE("/questions/:uuid/contents/:contentUuid", ah.DeleteContent, auditLogging(auditLogger, false))
 	apiAuth.POST("/questions/:uuid/answers", ah.AddAnswer, SupporterOnly, auditLogging(auditLogger, false))
 	apiAuth.DELETE("/questions/:uuid", ah.DeleteQuestion, AdminOnlyAPI, auditLogging(auditLogger, false))
 	apiAuth.DELETE("/faqs/:uuid", ah.DeleteFAQ, AdminOnlyAPI, auditLogging(auditLogger, false))
