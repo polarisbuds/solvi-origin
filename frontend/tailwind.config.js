@@ -2,9 +2,12 @@
 export default {
     // HTMLとJSファイルをスキャン対象にする
     content: [
-        "../static/js/**/*.js",
-        "../templates/**/*.html",
-        "../internal/**/*.go",
+        "./src/**/*.{html,js,svelte,ts}",
+        "../templates/pages/login.html",
+        "../templates/pages/logout.html",
+        "../static/js/login/**/*.js",
+        "../static/js/notice.js",
+        "../static/js/path.js",
     ],
     theme: {
         extend: {},

@@ -1,0 +1,1 @@
+export const load = () => ({ breadcrumb: '新規質問' });

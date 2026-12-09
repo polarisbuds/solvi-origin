@@ -1,0 +1,1 @@
+function i(n){return n?"modal-open":""}function r(n){return n?"btn-active":"btn-outline"}function a(n){return n?`${n}件選択`:"すべて"}function s(n,e){return`${n} ${e}`}function u(n){return n==="table"}function o(n){return n==="card"}function c(n="",e=80){const t=(n||"").trim();return t.length<=e?t:t.slice(0,e)+"…"}export{r as a,o as b,c as e,u as i,s as j,i as m,a as s};

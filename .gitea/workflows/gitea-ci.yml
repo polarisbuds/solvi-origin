@@ -55,6 +55,15 @@ jobs:
                   go-version: "stable"
                   cache: true
 
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+
+            - name: Build frontend
+              run: |
+                  cd frontend
+                  bun install --frozen-lockfile
+                  bun run build
+
             - name: Build application
               run: go build -v -o ./dist/app ./cmd/app/main.go
 
@@ -66,6 +75,15 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+
+            - name: Build frontend for deploy
+              run: |
+                  cd frontend
+                  bun install --frozen-lockfile
+                  bun run build
 
             - name: Set up SSH key
               run: |

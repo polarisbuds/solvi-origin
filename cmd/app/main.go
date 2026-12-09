@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"os"
 	"runtime"
@@ -12,7 +11,6 @@ import (
 	ssehub "solvi/internal/adapter/handler/sse"
 	"solvi/internal/application/converter"
 	authuc "solvi/internal/application/usecase/auth_usecase"
-	lwuc "solvi/internal/application/usecase/lineworks_usecase"
 	loguc "solvi/internal/application/usecase/log_usecase"
 	mnguc "solvi/internal/application/usecase/management_usecase"
 	quc "solvi/internal/application/usecase/question_usecase"
@@ -21,7 +19,6 @@ import (
 	taguc "solvi/internal/application/usecase/tag_usecase"
 	"solvi/internal/infrastructure/external/bedrock"
 	"solvi/internal/infrastructure/external/ldap"
-	lwclient "solvi/internal/infrastructure/external/lineworks"
 	applogger "solvi/internal/infrastructure/logger"
 	"solvi/internal/infrastructure/postgresql"
 	"solvi/internal/infrastructure/redis"
@@ -134,48 +131,49 @@ func main() {
 		hub.SendToQuestion("update-question", detail, q.QuestionUserID)
 	})
 
-	if lwSetting, ok, err := config.LoadLineWorks(); ok && err == nil {
-		lwClient, err := lwclient.NewClient(lwSetting)
-		if err != nil {
-			slog.Error("LINE WORKSの初期化に失敗しました", "err", err)
-		} else {
-			questionUC.ConfigureLineWorks(quc.LineWorksOptions{
-				Enabled:    true,
-				AppBaseURL: lwSetting.AppBaseURL,
-				ChannelIDs: lwSetting.ChannelIDs,
-				Debounce:   lwSetting.CommentDebounce,
-			})
+	/*
+		if lwSetting, ok, err := config.LoadLineWorks(); ok && err == nil {
+			lwClient, err := lwclient.NewClient(lwSetting)
+			if err != nil {
+				slog.Error("LINE WORKSの初期化に失敗しました", "err", err)
+			} else {
+				questionUC.ConfigureLineWorks(quc.LineWorksOptions{
+					Enabled:    true,
+					AppBaseURL: lwSetting.AppBaseURL,
+					ChannelIDs: lwSetting.ChannelIDs,
+					Debounce:   lwSetting.CommentDebounce,
+				})
 
-			worker := lwuc.New(
-				repository.NewLineWorksNotificationRepository(db),
-				questionRepo,
-				lwClient,
-				lwuc.DueDigestSchedule{
-					NoticeTimes: lwSetting.NoticeTimes,
-					ChannelIDs:  lwSetting.ChannelIDs,
-					AppBaseURL:  lwSetting.AppBaseURL,
-				},
-			)
-			go func() {
-				ticker := time.NewTicker(15 * time.Second)
-				defer ticker.Stop()
-				for range ticker.C {
-					ctx := context.Background()
-					if err := worker.EnqueueDueDigestIfScheduled(ctx, time.Now()); err != nil {
-						slog.Error("LINE WORKS期日通知の登録に失敗しました", "err", err)
+				worker := lwuc.New(
+					repository.NewLineWorksNotificationRepository(db),
+					questionRepo,
+					lwClient,
+					lwuc.DueDigestSchedule{
+						NoticeTimes: lwSetting.NoticeTimes,
+						ChannelIDs:  lwSetting.ChannelIDs,
+						AppBaseURL:  lwSetting.AppBaseURL,
+					},
+				)
+				go func() {
+					ticker := time.NewTicker(15 * time.Second)
+					defer ticker.Stop()
+					for range ticker.C {
+						ctx := context.Background()
+						if err := worker.EnqueueDueDigestIfScheduled(ctx, time.Now()); err != nil {
+							slog.Error("LINE WORKS期日通知の登録に失敗しました", "err", err)
+						}
+						if err := worker.ProcessDue(ctx); err != nil {
+							slog.Error("LINE WORKS通知の送信に失敗しました", "err", err)
+						}
 					}
-					if err := worker.ProcessDue(ctx); err != nil {
-						slog.Error("LINE WORKS通知の送信に失敗しました", "err", err)
-					}
-				}
-			}()
-		}
-	} else if err != nil {
-		slog.Error("LINE WORKSの設定読み込みに失敗しました", slog.String("err", fmt.Errorf("err: %w", err).Error()))
-		os.Exit(1)
-	} else {
-		slog.Warn("LINE WORKSは未設定です")
-	}
+				}()
+			}
+		} else if err != nil {
+			slog.Error("LINE WORKSの設定読み込みに失敗しました", slog.String("err", fmt.Errorf("err: %w", err).Error()))
+			os.Exit(1)
+		} else {
+			slog.Warn("LINE WORKSは未設定です")
+		}*/
 
 	deps := handler.Deps{
 		Auth:            authuc.NewAuthUsecase(ldapClient, userRepo),

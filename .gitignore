@@ -3,6 +3,7 @@ node_modules
 
 # Generated files
 static/css/output.css
+static/app/
 static/vendor/
 tmp/
 

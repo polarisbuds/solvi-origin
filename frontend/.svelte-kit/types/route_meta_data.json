@@ -1,0 +1,35 @@
+{
+	"/": [
+		"src/routes/+page.ts",
+		"src/routes/+layout.ts",
+		"src/routes/+layout.ts"
+	],
+	"/faq": [
+		"src/routes/faq/+page.ts",
+		"src/routes/+layout.ts"
+	],
+	"/management/logs": [
+		"src/routes/management/logs/+page.ts",
+		"src/routes/+layout.ts"
+	],
+	"/management/users": [
+		"src/routes/management/users/+page.ts",
+		"src/routes/+layout.ts"
+	],
+	"/questions/new": [
+		"src/routes/questions/new/+page.ts",
+		"src/routes/+layout.ts"
+	],
+	"/questions/[uuid]": [
+		"src/routes/questions/[uuid]/+page.ts",
+		"src/routes/+layout.ts"
+	],
+	"/setting": [
+		"src/routes/setting/+page.ts",
+		"src/routes/+layout.ts"
+	],
+	"/tags": [
+		"src/routes/tags/+page.ts",
+		"src/routes/+layout.ts"
+	]
+}

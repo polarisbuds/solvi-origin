@@ -1,25 +1,14 @@
 # --- frontend build ---
 FROM oven/bun:1 AS frontend
-ARG JS_BUILD_MODE=obfuscate
 WORKDIR /app/frontend
-
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
 
 COPY frontend/package.json frontend/bun.lock ./
 RUN bun install --frozen-lockfile
 
 COPY frontend/ ./
-COPY static/js/ ../static/js-src/
-COPY templates/ ../templates/
-COPY internal/ ../internal/
+COPY static/js/ ../static/js/
 
-RUN JS_BUILD_MODE="${JS_BUILD_MODE}" \
-    JS_IN_DIR=/app/static/js-src \
-    JS_OUT_DIR=/app/static/js \
-    bun run build:js \
-    && mkdir -p ../static/vendor ../static/css \
-    && bun run build
+RUN bun run build
 
 # --- Go build ---
 FROM golang:1.27.1-alpine AS builder
@@ -33,7 +22,7 @@ RUN go mod download
 COPY . .
 COPY --from=frontend /app/static/css/output.css ./static/css/output.css
 COPY --from=frontend /app/static/vendor/ ./static/vendor/
-COPY --from=frontend /app/static/js ./static/js
+COPY --from=frontend /app/static/app/ ./static/app/
 
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /solvi ./cmd/app
 

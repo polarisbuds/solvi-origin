@@ -33,16 +33,10 @@ type Deps struct {
 
 func RegisterRoutes(e *echo.Echo, deps Deps, auditLogger *slog.Logger) {
 	e.Static("/static", "static")
+	e.Static("/_app", "static/app/_app")
 	e.File("/favicon.ico", "favicon.ico")
 
-	ph := page.New(page.Deps{
-		Question:   deps.Question,
-		Setting:    deps.Setting,
-		Management: deps.Management,
-		Tag:        deps.Tag,
-		Log:        deps.Log,
-		Session:    deps.UserSession,
-	})
+	ph := page.New(page.Deps{Session: deps.UserSession})
 	ah := api.New(api.Deps{
 		Auth:            deps.Auth,
 		Question:        deps.Question,
@@ -59,19 +53,24 @@ func RegisterRoutes(e *echo.Echo, deps Deps, auditLogger *slog.Logger) {
 	e.GET("/login", ph.LoginPage)
 	e.POST("/api/v1/login", ah.Login, auditLogging(auditLogger, true))
 
+	spa := page.ServeSPA
 	auth := e.Group("", JWTConfig(auditLogger))
-	auth.GET("/", ph.HomePage, auditLogging(auditLogger, false))
-	auth.GET("/faq", ph.FAQPage, auditLogging(auditLogger, false))
-	auth.GET("/questions/new", ph.QuestionNewPage, auditLogging(auditLogger, false))
-	auth.GET("/questions/:uuid", ph.QuestionDetailPage, auditLogging(auditLogger, false))
-	auth.GET("/setting", ph.SettingPage, auditLogging(auditLogger, false))
-	auth.GET("/tags", ph.TagsPage, SupporterOnlyPage, auditLogging(auditLogger, false))
-	auth.GET("/management/users", ph.ManagementUsersPage, AdminOnly, auditLogging(auditLogger, false))
-	auth.GET("/management/logs", ph.ManagementLogsPage, AdminOnly, auditLogging(auditLogger, false))
+	auth.GET("/", spa, auditLogging(auditLogger, false))
+	auth.GET("/faq", spa, auditLogging(auditLogger, false))
+	auth.GET("/questions/new", spa, auditLogging(auditLogger, false))
+	auth.GET("/questions/:uuid", spa, auditLogging(auditLogger, false))
+	auth.GET("/setting", spa, auditLogging(auditLogger, false))
+	auth.GET("/tags", spa, SupporterOnlyPage, auditLogging(auditLogger, false))
+	auth.GET("/management/users", spa, AdminOnly, auditLogging(auditLogger, false))
+	auth.GET("/management/logs", spa, AdminOnly, auditLogging(auditLogger, false))
 	auth.GET("/sse", sh.Stream, auditLogging(auditLogger, false))
 	auth.GET("/logout", ph.LogoutPage, auditLogging(auditLogger, true))
 
 	apiAuth := e.Group("/api/v1", APIJWTConfig(auditLogger))
+	apiAuth.GET("/me", ah.Me, auditLogging(auditLogger, false))
+	apiAuth.PUT("/session/page", ah.ReportPage, auditLogging(auditLogger, false))
+	apiAuth.GET("/faqs", ah.ListFAQs, auditLogging(auditLogger, false))
+	apiAuth.GET("/log/dates", ah.ListLogDates, AdminOnlyAPI, auditLogging(auditLogger, false))
 	apiAuth.GET("/user/icon/:uuid", ah.GetUserIcon, auditLogging(auditLogger, false))
 	apiAuth.GET("/questions", ah.ListQuestions, auditLogging(auditLogger, false))
 	apiAuth.GET("/questions/:uuid", ah.GetQuestion, auditLogging(auditLogger, false))
@@ -99,7 +98,7 @@ func RegisterRoutes(e *echo.Echo, deps Deps, auditLogger *slog.Logger) {
 	apiAuth.POST("/log/download/all", ah.IssueLogDownloadAll, AdminOnlyAPI, auditLogging(auditLogger, false))
 	apiAuth.POST("/log/download/date", ah.IssueLogDownloadDate, AdminOnlyAPI, auditLogging(auditLogger, false))
 	apiAuth.GET("/log/download/:key", ah.StreamLogDownload, AdminOnlyAPI, auditLogging(auditLogger, false))
-	apiAuth.POST("/api/v1/logout", ah.Logout, auditLogging(auditLogger, true))
+	apiAuth.POST("/logout", ah.Logout, auditLogging(auditLogger, true))
 }
 
 func auditLogging(auditLogger *slog.Logger, beforeAuth bool) echo.MiddlewareFunc {

@@ -15,16 +15,14 @@ services:
             - |
                 set -e
                 OUT=/src/dist/$$(date +%Y%m%d)/static
-                mkdir -p "$$OUT/js" "$$OUT/css" "$$OUT/vendor"
+                mkdir -p "$$OUT/js" "$$OUT/css" "$$OUT/vendor" "$$OUT/app"
                 cd /src/frontend
                 bun install
-                JS_BUILD_MODE=minify \
-                JS_IN_DIR=/src/static/js \
-                JS_OUT_DIR="$$OUT/js" \
-                bun run build:js
                 bun run build
+                cp -a /src/static/app/. "$$OUT/app/"
                 cp -a /src/static/css/. "$$OUT/css/"
                 cp -a /src/static/vendor/. "$$OUT/vendor/"
+                cp -a /src/static/js/. "$$OUT/js/"
         restart: "no"
 
     app-builder:
