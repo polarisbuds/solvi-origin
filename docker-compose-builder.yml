@@ -18,7 +18,7 @@ services:
                 mkdir -p "$$OUT/js" "$$OUT/css" "$$OUT/vendor"
                 cd /src/frontend
                 bun install
-                JS_BUILD_MODE=obfuscate \
+                JS_BUILD_MODE=minify \
                 JS_IN_DIR=/src/static/js \
                 JS_OUT_DIR="$$OUT/js" \
                 bun run build:js
@@ -50,10 +50,12 @@ services:
                 go build -o "$$OUT/solvi" ./cmd/app/
         restart: "no"
 
-    hello:
-        image: hello-world
+    builder-hello:
+        image: busybox:1.37
         depends_on:
             app-builder:
                 condition: service_completed_successfully
             web-builder:
                 condition: service_completed_successfully
+        command: ["echo", "Hello, World!?"]
+        restart: "no"

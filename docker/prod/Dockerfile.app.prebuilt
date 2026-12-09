@@ -1,0 +1,13 @@
+FROM gcr.io/distroless/static-debian13:nonroot
+LABEL MAINTAINER="ryota.kashio"
+
+WORKDIR /app
+
+# ホスト側で事前に用意した成果物を配置する
+#   docker compose -f docker-compose-builder.yml up
+COPY --chmod=0755 --chown=nonroot:nonroot bin/solvi /app/solvi
+COPY --chown=nonroot:nonroot static /app/static
+COPY --chown=nonroot:nonroot templates /app/templates
+COPY --chown=nonroot:nonroot favicon.ico /app/favicon.ico
+
+ENTRYPOINT ["/app/solvi"]

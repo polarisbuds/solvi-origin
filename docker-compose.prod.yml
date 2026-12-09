@@ -3,21 +3,25 @@ services:
         container_name: solvi-prod
         build:
             context: .
-            dockerfile: docker/app/Dockerfile.prod
-            args:
-                JS_BUILD_MODE: ${JS_BUILD_MODE:-obfuscate}
-        restart: unless-stopped
-        stop_grace_period: 30s
-        ports:
-            - "${PORT}:1323"
+            dockerfile: docker/prod/Dockerfile.app.prebuilt
         env_file:
             - .env
+        environment:
+            UPLOADS: /uploads
+            LOG: /logs
+        ports:
+            - "1323:${PORT}"
         volumes:
-            - /srv/solvi/uploads:/app/uploads
-            - /srv/solvi/logs:/app/logs
+            - /srv/solvi/uploads:/uploads
+            - /srv/solvi/logs:/logs
+            - /srv/solvi/secrets/private_20260929171435.key:/app/private_20260929171435.key:ro
         depends_on:
             postgresql:
                 condition: service_healthy
+            redis:
+                condition: service_healthy
+        restart: unless-stopped
+        stop_grace_period: 30s
         logging:
             driver: json-file
             options:
@@ -34,17 +38,19 @@ services:
         container_name: solvi-db-prod
         build:
             context: .
-            dockerfile: docker/database/postgresql/Dockerfile.prod
-        restart: unless-stopped
-        stop_grace_period: 30s
-        ports:
-            - "192.168.71.27:${PSQL_PUBLISH_PORT:-5432}:5432"
+            dockerfile: docker/prod/Dockerfile.db
+        env_file:
+            - .env
         environment:
             POSTGRES_DB: ${PSQL_DB_NAME:?PSQL_DB_NAME is required}
             POSTGRES_USER: ${PSQL_USER:?PSQL_USER is required}
             POSTGRES_PASSWORD: ${PSQL_PASSWORD:?PSQL_PASSWORD is required}
+        ports:
+            - "5432:{PSQL_PORT}"
         volumes:
             - postgres_data:/var/lib/postgresql
+        restart: unless-stopped
+        stop_grace_period: 30s
         logging:
             driver: json-file
             options:
@@ -62,7 +68,7 @@ services:
         container_name: solvi-redis-prod
         build:
             context: .
-            dockerfile: docker/database/redis/Dockerfile
+            dockerfile: docker/prod/Dockerfile.redis
         restart: unless-stopped
         stop_grace_period: 30s
         ports:
@@ -100,7 +106,5 @@ services:
 volumes:
     postgres_data:
         name: solvi-postgresql-prod-volume
-    logs_data:
-        name: solvi-logs-prod-volume
     redis_data:
         name: solvi-redis-prod-volume
