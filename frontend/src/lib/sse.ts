@@ -53,7 +53,10 @@ export function connectSolviSSE(callbacks: SolviSSECallbacks = {}) {
 	const close = () => es.close();
 	window.addEventListener('pagehide', close, { once: true });
 	window.addEventListener('pageshow', (e) => {
-		if (e.persisted) close();
+		if (e.persisted) {
+			close();
+			location.reload();
+		}
 	});
 
 	return () => {

@@ -139,8 +139,7 @@
 
 <p class="mb-6 text-sm text-base-content/60">
 	パスワード付き ZIP を期間限定リンクで保存します。<br />
-	※ログファイルは全て暗号化されています。解凍には 7-Zip等の AES-256 に対応した解凍ソフトを利用してください。<br />
-	　7-Zip等の導入が難しい場合は、管理者へ連絡してください。
+	※ログファイルは全て暗号化されています。解凍には 7-Zip等の AES-256 に対応した解凍ソフトを利用してください。
 </p>
 <div class="grid gap-6 lg:grid-cols-2">
 	<section class="flex flex-col gap-4 rounded-2xl border border-base-300 bg-base-100 p-6 shadow-sm">
