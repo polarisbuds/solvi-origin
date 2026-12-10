@@ -69,7 +69,7 @@ func (h *Handler) ReportPage(c *echo.Context) error {
 	} else {
 		req.QuestionUUID = nil
 	}
-	if err := h.deps.UserSession.PageTransition(ctx, claims.UUID, name, req.QuestionUUID); err != nil {
+	if err := h.deps.UserSession.PageTransition(ctx, claims.UserUUID, name, req.QuestionUUID); err != nil {
 		logHandlerWarn(ctx, op, "セッション更新失敗", http.StatusInternalServerError, append(handlerAttrs(c), slog.String("err", err.Error()))...)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	}

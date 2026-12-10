@@ -3,6 +3,7 @@ package api
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"solvi/internal/adapter/handler/authctx"
 	outputmodel "solvi/internal/application/model/output_model"
@@ -43,6 +44,9 @@ func (h *Handler) Login(c *echo.Context) error {
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": err.Error()})
 	}
 	setTokenCookie(c, token)
+	if err := h.deps.UserSession.Login(ctx, user.UUID, "", "login", time.Now()); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[any]any{"error": err.Error()})
+	}
 	return c.JSON(http.StatusOK, user)
 }
 
@@ -55,5 +59,9 @@ func (h *Handler) Logout(c *echo.Context) error {
 	ctx := requestCtx(c)
 	c.SetCookie(&http.Cookie{Name: authctx.CookieNameToken, Value: "", Path: config.CookiePath(), MaxAge: -1})
 	logHandlerInfo(ctx, op, "ログアウト成功", handlerAttrs(c)...)
+	claims := authctx.Claims(c)
+	if err := h.deps.UserSession.Logout(ctx, claims.UserUUID); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]any{"error": err.Error()})
+	}
 	return c.JSON(http.StatusOK, map[string]string{"ok": "true"})
 }

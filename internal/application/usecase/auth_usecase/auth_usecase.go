@@ -20,6 +20,7 @@ import (
 	logutils "solvi/internal/shared/logUtils"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -134,8 +135,9 @@ func shouldBeSupporter(department string) bool {
 
 func issueToken(user *entity.User) (string, error) {
 	claims := auth.CustomClaims{
+		UUID:        uuid.New(),
 		UserID:      user.ID,
-		UUID:        user.UUID.String(),
+		UserUUID:    user.UUID.String(),
 		Email:       user.Email,
 		Name:        user.Name,
 		IsSupporter: user.IsSupporter,

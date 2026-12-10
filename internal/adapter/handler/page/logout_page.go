@@ -14,8 +14,8 @@ import (
 func (h *Handler) LogoutPage(c *echo.Context) error {
 	ctx := requestCtx(c)
 	claims := authctx.Claims(c)
-	if err := h.deps.Session.Logout(ctx, claims.UUID); err != nil {
-		logutils.Error(ctx, logutils.LayerHandler, "Handler.LogoutPage", "ログアウト処理失敗", slog.String("uuid", claims.UUID), slog.String("err", err.Error()))
+	if err := h.deps.Session.Logout(ctx, claims.UserUUID); err != nil {
+		logutils.Error(ctx, logutils.LayerHandler, "Handler.LogoutPage", "ログアウト処理失敗", slog.String("uuid", claims.UserUUID), slog.String("err", err.Error()))
 	}
 
 	c.SetCookie(&http.Cookie{Name: authctx.CookieNameToken, Value: "", Path: config.CookiePath(), MaxAge: -1})

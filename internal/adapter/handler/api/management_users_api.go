@@ -35,7 +35,7 @@ func (h *Handler) UpdateUser(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
 	}
 	targetUUID := c.Param("uuid")
-	if err := h.deps.Management.UpdateUser(ctx, targetUUID, claims.UUID, mnguc.UserUpdateInput{
+	if err := h.deps.Management.UpdateUser(ctx, targetUUID, claims.UserUUID, mnguc.UserUpdateInput{
 		IsSupporter:      req.IsSupporter,
 		IsAdmin:          req.IsAdmin,
 		LineWorksLoginID: req.LineID,
@@ -51,7 +51,7 @@ func (h *Handler) DeleteUser(c *echo.Context) error {
 	ctx := requestCtx(c)
 	claims := authctx.Claims(c)
 	targetUUID := c.Param("uuid")
-	if err := h.deps.Management.DeleteUser(ctx, targetUUID, claims.UUID); err != nil {
+	if err := h.deps.Management.DeleteUser(ctx, targetUUID, claims.UserUUID); err != nil {
 		logHandlerDebug(ctx, op, "ユーザ削除失敗", http.StatusBadRequest, append(handlerAttrs(c), slog.String("target_uuid", targetUUID))...)
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
