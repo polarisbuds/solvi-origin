@@ -17,3 +17,7 @@ scripts/tmp/
 uploads/*
 !uploads/.gitkeep
 dist
+
+*.key
+*.exe
+*.swp

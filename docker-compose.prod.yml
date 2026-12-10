@@ -3,12 +3,13 @@ services:
         container_name: solvi-prod
         build:
             context: .
-            dockerfile: docker/prod/Dockerfile.app.prebuilt
+            dockerfile: docker/Dockerfile.app.prebuilt
         env_file:
             - .env
         environment:
             UPLOADS: /uploads
             LOG: /logs
+            BASE_PATH: "${BASE_PATH}"
         ports:
             - "1323:${PORT}"
         volumes:
@@ -38,7 +39,7 @@ services:
         container_name: solvi-db-prod
         build:
             context: .
-            dockerfile: docker/prod/Dockerfile.db
+            dockerfile: docker/Dockerfile.db
         env_file:
             - .env
         environment:
@@ -46,7 +47,7 @@ services:
             POSTGRES_USER: ${PSQL_USER:?PSQL_USER is required}
             POSTGRES_PASSWORD: ${PSQL_PASSWORD:?PSQL_PASSWORD is required}
         ports:
-            - "5432:{PSQL_PORT}"
+            - "5432:${PSQL_PORT}"
         volumes:
             - postgres_data:/var/lib/postgresql
         restart: unless-stopped
@@ -68,7 +69,7 @@ services:
         container_name: solvi-redis-prod
         build:
             context: .
-            dockerfile: docker/prod/Dockerfile.redis
+            dockerfile: docker/Dockerfile.redis
         restart: unless-stopped
         stop_grace_period: 30s
         ports:
